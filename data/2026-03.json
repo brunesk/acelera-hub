@@ -1,5 +1,5 @@
 {
-  "gerado_em": "30/11/2026 às 14:44 (BRT)",
+  "gerado_em": "01/12/2026 às 05:04 (BRT)",
   "periodo": "01/03 – 31/03/2026",
   "mes_key": "2026-03",
   "kpis": {
@@ -442,6 +442,16 @@
   ],
   "criativos": [],
   "historico": [
+    {
+      "mes": "Nov/2026",
+      "mes_key": "2026-11",
+      "vendas": 84,
+      "bruto": 5951.29,
+      "liq": 5162.47,
+      "gasto_meta": 2522.45,
+      "lucro": 2640.02,
+      "roas": 2.05
+    },
     {
       "mes": "Out/2026",
       "mes_key": "2026-10",
