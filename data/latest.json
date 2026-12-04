@@ -1,15 +1,15 @@
 {
-  "gerado_em": "03/12/2026 às 05:26 (BRT)",
-  "periodo": "01/12 – 03/12/2026",
+  "gerado_em": "04/12/2026 às 03:54 (BRT)",
+  "periodo": "01/12 – 04/12/2026",
   "mes_key": "2026-12",
   "kpis": {
-    "vendas": 6,
-    "bruto": 344.0,
-    "liq": 295.01,
-    "gasto_meta": 166.51,
-    "lucro": 128.5,
-    "roas": 1.77,
-    "ticket": 57.33
+    "vendas": 10,
+    "bruto": 660.0,
+    "liq": 569.77,
+    "gasto_meta": 234.4,
+    "lucro": 335.37,
+    "roas": 2.43,
+    "ticket": 66.0
   },
   "dias": [
     {
@@ -29,36 +29,49 @@
       "vendas": 3,
       "bruto": 147.0,
       "liq": 124.98,
-      "gasto_meta": 73.45,
+      "gasto_meta": 73.46,
       "gasto_por_conta": {
-        "Robotics Guide": 73.45
+        "Robotics Guide": 73.46
       },
-      "lucro": 51.53,
+      "lucro": 51.52,
       "roas": 1.7
     },
     {
       "dia": "03/12",
+      "vendas": 4,
+      "bruto": 316.0,
+      "liq": 274.76,
+      "gasto_meta": 68.47,
+      "gasto_por_conta": {
+        "Ferrack Store": 0.0,
+        "Robotics Guide": 68.47
+      },
+      "lucro": 206.29,
+      "roas": 4.01
+    },
+    {
+      "dia": "04/12",
       "vendas": 0,
       "bruto": 0.0,
       "liq": 0.0,
-      "gasto_meta": 4.03,
+      "gasto_meta": 3.44,
       "gasto_por_conta": {
-        "Robotics Guide": 4.03
+        "Robotics Guide": 3.44
       },
-      "lucro": -4.03,
+      "lucro": -3.44,
       "roas": 0.0
     }
   ],
   "semanas": [
     {
       "semana": "Semana 1",
-      "periodo": "01/12 – 03/12",
-      "vendas": 6,
-      "bruto": 344.0,
-      "liq": 295.01,
-      "gasto_meta": 166.51,
-      "lucro": 128.5,
-      "roas": 1.77,
+      "periodo": "01/12 – 04/12",
+      "vendas": 10,
+      "bruto": 660.0,
+      "liq": 569.77,
+      "gasto_meta": 234.4,
+      "lucro": 335.37,
+      "roas": 2.43,
       "atual": true
     }
   ],
