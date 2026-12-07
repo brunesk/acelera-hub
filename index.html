@@ -1379,6 +1379,7 @@ body {
       <!-- 1. O mês em uma frase + 4 números -->
       <p class="fin-frase" id="fin-frase"></p>
       <div class="g-kpis fin-kpis" id="fin-kpis"></div>
+      <div class="g-kpis fin-kpis" id="fin-medias" style="grid-template-columns:1fr 1fr;"></div>
 
       <!-- 2. Demonstrativo (linha a linha) + evolução -->
       <div class="fin-split">
@@ -1725,7 +1726,13 @@ window.fetch = async (url, opts) => {
 };
 async function dbLogin() {
   try {
-    await dbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    const r = await dbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    // Aproveita o mesmo login Google para entrar no SaaS (outro projeto), sem segundo clique
+    const cred = r && r.credential;
+    if (cred && !firebase.auth().currentUser) {
+      firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(cred.idToken, cred.accessToken))
+        .catch(err => console.warn('SaaS: login automático não deu, use o botão Carregar SaaS', err.code));
+    }
   } catch(e) {
     if (e.code !== 'auth/popup-closed-by-user') alert('Erro no login: ' + e.message);
   }
@@ -3186,6 +3193,18 @@ function saasAtiva(l) {
   return l.status === 'ativa' && (!l.expiraEm || l.expiraEm > new Date());
 }
 
+// Receita do SaaS que entra no financeiro: sem compra de teste (e-mail com "+teste"),
+// sem cancelada/estornada e sem licença de R$0; desconta a taxa do Mercado Pago.
+const TAXA_MP_SAAS = 0.0499;   // ~4,99% por venda no Mercado Pago (ajuste aqui se mudar)
+const saasConta = l => l.status !== 'cancelada' && (l.valor || 0) > 0 && !/\+test/i.test(l.email || '');
+const saasLiq = l => (l.valor || 0) * (1 - TAXA_MP_SAAS);
+function saasReceitaMes(mk) {
+  return saasLicencas.reduce((s, l) => s + ((saasConta(l) && l.pagoEm && mkDe(l.pagoEm) === mk) ? saasLiq(l) : 0), 0);
+}
+function saasReceitaTotal() {
+  return saasLicencas.reduce((s, l) => s + (saasConta(l) ? saasLiq(l) : 0), 0);
+}
+
 function renderSaas() {
   const agora = new Date();
   const em30d = new Date(agora.getTime() + 30*86400000);
@@ -3194,7 +3213,7 @@ function renderSaas() {
 
   const brSaas = v => 'R$' + v.toLocaleString('pt-BR', {minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2});
   document.getElementById('sk-ativos').textContent    = ativas.length;
-  document.getElementById('sk-receita').textContent   = brSaas(saasLicencas.reduce((s,l)=>s+(l.status==='cancelada'?0:l.valor),0));
+  document.getElementById('sk-receita').textContent   = brSaas(saasLicencas.reduce((s,l)=>s+(saasConta(l)?l.valor:0),0));
   document.getElementById('sk-expirando').textContent = ativas.filter(l => l.expiraEm && l.expiraEm <= em30d).length;
   document.getElementById('sk-cancel').textContent    = saasLicencas.filter(l=>l.status==='cancelada').length;
 
@@ -3441,9 +3460,8 @@ function calcFinanceiro() {
   const mentVal = slots.filter(s => { const [a,mm] = s.data.split('-'); return a===anoSelM && mm===mesSelM && !s.disponivel; }).length * preco;
 
   // SaaS: pagamentos cujo mês do pagoEm bate com o mês selecionado (precisa do login admin na aba SaaS)
-  const mesKeyDe = d => d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` : null;
-  const saasVal = saasLicencas.reduce((s,l) => s + ((l.status!=='cancelada' && mesKeyDe(l.pagoEm)===mesKeySel) ? (l.valor||0) : 0), 0);
-  const saasValTotal = saasLicencas.reduce((s,l) => s + (l.status!=='cancelada' ? (l.valor||0) : 0), 0);
+  const saasVal = Math.round(saasReceitaMes(mesKeySel));
+  const saasValTotal = saasReceitaTotal();
 
   // Lançamentos manuais: custos fixos (todo mês) + receitas/gastos avulsos do mês
   const fixos       = Math.round(totalFixosMes());
@@ -3568,10 +3586,23 @@ function renderFinVisual(mk) {
     + `<tr class="dre-tot"><td>Total de custos</td><td>−${brl(m.custos)}</td><td>−${brl(a.custos)}</td><td>${variacao(m.custos, a.custos, true)}</td></tr>`
     + `<tr class="dre-lucro"><td>Lucro limpo</td><td style="color:${lc(m.lucro)}">${brlS(m.lucro)}</td><td style="color:${lc(a.lucro)}">${brlS(a.lucro)}</td><td>${variacao(m.lucro, a.lucro)}</td></tr>`
     + `<tr><td>Margem</td><td>${margemDe(m)}%</td><td>${margemDe(a)}%</td><td>${deltaPontos(margemDe(m) - margemDe(a))}</td></tr></tbody>`
-    + (saasLicencas.length ? '' : `<caption style="caption-side:bottom;text-align:left;padding:10px 16px 14px;" class="g-hint">SaaS só entra na conta depois de abrir a aba SaaS Gestão.</caption>`);
+    + (saasLicencas.length
+        ? `<caption style="caption-side:bottom;text-align:left;padding:10px 16px 14px;" class="g-hint">SaaS já sem compras de teste e canceladas, descontada a taxa do Mercado Pago (${String(TAXA_MP_SAAS * 100).replace('.', ',')}%).</caption>`
+        : `<caption style="caption-side:bottom;text-align:left;padding:10px 16px 14px;" class="g-hint">O SaaS ainda não está na conta. <button class="btn btn-amber btn-sm" onclick="saasLogin()">Carregar SaaS</button></caption>`);
 
   // 3. Evolução e histórico
   const hist = mesesHistorico();
+
+  // Médias dos últimos 3 e 6 meses fechados (o mês em andamento fica de fora)
+  const fechados = hist.filter(h => h.mk !== mesKeyAtual());
+  const media = (n, campo) => { const ult = fechados.slice(-n); return ult.length ? ult.reduce((s, h) => s + h[campo], 0) / ult.length : 0; };
+  const faixa = n => { const ult = fechados.slice(-n); return ult.length ? `${MESES_PT_NOMES[+ult[0].mk.slice(5)]} a ${MESES_PT_NOMES[+ult[ult.length - 1].mk.slice(5)]}` : '—'; };
+  document.getElementById('fin-medias').innerHTML = [3, 6].map(n => {
+    const lucro = Math.round(media(n, 'lucro')), rec = Math.round(media(n, 'receita'));
+    return `<div class="g-kpi"><div class="g-kpi-label">Média de lucro · últimos ${n} meses</div>`
+      + `<div class="g-kpi-val" style="color:${lc(lucro)}">${brlS(lucro)}<small style="font-size:13px;font-weight:500;color:var(--muted)">/mês</small></div>`
+      + `<small class="as-k-sub">${faixa(n)} · entrou ${brl(rec)}/mês em média</small></div>`;
+  }).join('');
   const ultimos = hist.slice(-12);
   renderComboChart('fin-evolucao', ultimos.map(h => ({
     label: MESES_PT_NOMES[+h.mk.slice(5)] + (h.mk === mesKeyAtual() ? '*' : ''),
@@ -3636,7 +3667,7 @@ function numerosDoMes(mk) {
     cursos: c ? (c.liq || 0) : 0,
     assess: assessArr.reduce((s, a) => s + (parseFloat(a.pagamentos?.[mk]?.valor) || 0), 0),
     ment:   mentQtd * preco,
-    saas:   saasLicencas.reduce((s, l) => s + ((l.status !== 'cancelada' && l.pagoEm && mkDe(l.pagoEm) === mk) ? (l.valor || 0) : 0), 0),
+    saas:   saasReceitaMes(mk),
     extra:  somaLancamentos('receita', mk),
     meta:   c ? (c.gasto_meta || 0) : 0,
     fixos:  totalFixosMes(),
@@ -3705,7 +3736,8 @@ function renderGeral() {
   const preco = parseFloat(configAtual.preco) || 0;
   document.getElementById('g-rodape').textContent =
     `Como é calculado: cursos = receita líquida da Hotmart; assessorias = pagamentos registrados no mês; mentorias = horários ocupados × R$${preco.toLocaleString('pt-BR')} (preço atual); `
-    + `lucro limpo = receitas − Meta Ads − custos fixos − gastos lançados.${saasLicencas.length ? '' : ' SaaS só entra depois de entrar na aba SaaS Gestão.'}`;
+    + `SaaS = vendas do Mercado Pago sem teste/cancelada, menos ${String(TAXA_MP_SAAS * 100).replace('.', ',')}% de taxa; `
+    + `lucro limpo = receitas − Meta Ads − custos fixos − gastos lançados.${saasLicencas.length ? '' : ' SaaS ainda não carregado (botão "Carregar SaaS" na tabela de frentes).'}`;
 }
 
 const maiusc = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -3783,7 +3815,7 @@ function renderGeralFrentes(f, a, atual, proj) {
       + (renov.length ? `<br>${renov.length} ainda vão renovar este mês (${brl(renov.reduce((s, x) => s + (parseFloat(x.valor) || 0), 0))})` : '')
       : (dbAuth.currentUser ? 'nenhuma loja pagou' : 'entre com Google para ver'),
     ment:   `${f.mentQtd} mentoria${f.mentQtd === 1 ? '' : 's'} feitas` + (livres ? `<br>${livres} horário${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''} nos próximos 14 dias` : ''),
-    saas:   saasLicencas.length ? `${saasLicencas.filter(saasAtiva).length} assinantes ativos` : 'abra a aba SaaS Gestão para carregar',
+    saas:   saasLicencas.length ? `${saasLicencas.filter(l => saasAtiva(l) && saasConta(l)).length} assinantes ativos pagantes` : `<button class="btn btn-amber btn-sm" onclick="saasLogin()">Carregar SaaS</button>`,
     extra:  'lançamentos feitos à mão na Visão Financeira',
   };
   const pagina = { cursos:'dashboard', assess:'assessorias', ment:'mentorias', saas:'saas', extra:'financeiro' };
