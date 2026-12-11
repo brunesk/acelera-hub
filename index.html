@@ -2253,7 +2253,11 @@ async function adicionarHorarioDia() {
 // ASSESSORIAS — Firebase (mesmo banco das Mentorias)
 // ══════════════════════════════════════════════════════════════
 let todosAssessorias = {};
+// getAssessorias(): TODAS, inclusive excluídas — usar em contas de receita/histórico,
+// para que excluir um cliente não apague o que ele já pagou nos meses anteriores.
+// getAssessoriasVisiveis(): só as não excluídas — usar em listas, cobranças, tarefas.
 function getAssessorias() { return Object.values(todosAssessorias); }
+function getAssessoriasVisiveis() { return getAssessorias().filter(a => !a.excluido); }
 
 async function carregarAssessorias() {
   try {
@@ -2344,12 +2348,27 @@ async function salvarAssess() {
   calcFinanceiro();
 }
 
+// Excluir NÃO apaga do banco: só marca como excluída. Some das listas, cobranças
+// e tarefas, mas os pagamentos já feitos continuam contando na receita dos meses passados.
 async function deletarAssess(id) {
-  if (!confirm('Remover esta assessoria?')) return;
-  await fetch(`${DB}/assessorias/${id}.json`, { method:'DELETE' });
-  delete todosAssessorias[id];
+  if (!confirm('Excluir esta assessoria?\n\nEla sai da lista e das cobranças, mas os pagamentos que já fez continuam na receita dos meses anteriores. Dá para restaurar no filtro "Excluídas".')) return;
+  const marca = { excluido: true, excluidoEm: Date.now() };
+  await fetch(`${DB}/assessorias/${id}.json`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify(marca) });
+  Object.assign(todosAssessorias[id], marca);
   renderAssessorias();
+  renderTarefas();
   calcFinanceiro();
+  atualizarGeral();
+}
+
+async function restaurarAssess(id) {
+  await fetch(`${DB}/assessorias/${id}.json`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ excluido: null, excluidoEm: null }) });
+  delete todosAssessorias[id].excluido;
+  delete todosAssessorias[id].excluidoEm;
+  renderAssessorias();
+  renderTarefas();
+  calcFinanceiro();
+  atualizarGeral();
 }
 
 let pagamentoClienteId = null;
@@ -2434,13 +2453,14 @@ function renderPagMatriz() {
   const mkHoje = mesKeyAtual();
   const meses = [];
   for (let k = mkHoje; meses.length < n; k = mesAnt(k)) meses.push(k);   // mais recente primeiro
-  let clientes = getAssessorias().filter(a => meses.some(k => pagou(a, k)) || situacaoAssess(a, mkHoje) !== 'inativa');
+  // Excluídas só aparecem se pagaram em algum dos meses mostrados (para o total do mês bater)
+  let clientes = getAssessorias().filter(a => meses.some(k => pagou(a, k)) || (!a.excluido && situacaoAssess(a, mkHoje) !== 'inativa'));
   if (assessFiltro) clientes = clientes.filter(a => (a.nome || '').toLowerCase().includes(assessFiltro) || (a.loja || '').toLowerCase().includes(assessFiltro));
   clientes.sort((x, y) => (x.nome || '').localeCompare(y.nome || '') || (x.loja || '').localeCompare(y.loja || ''));
   if (!clientes.length) { el.innerHTML = '<tbody><tr><td class="g-empty">Nenhum cliente nesse período.</td></tr></tbody>'; return; }
   const valorMes = (a, k) => parseFloat(a.pagamentos?.[k]?.valor) || 0;
   el.innerHTML = `<thead><tr><th>Cliente / loja</th>${meses.map(k => `<th>${maiusc(nomeMesLongo(k)).slice(0, 3)}/${k.slice(2, 4)}${k === mkHoje ? '*' : ''}</th>`).join('')}<th>Total no período</th></tr></thead><tbody>`
-    + clientes.map(a => `<tr><td><b>${esc(a.nome)}</b> <span class="fr-pc" style="display:inline">${esc(a.loja)}</span></td>`
+    + clientes.map(a => `<tr${a.excluido ? ' style="opacity:.6"' : ''}><td><b>${esc(a.nome)}</b> <span class="fr-pc" style="display:inline">${esc(a.loja)}${a.excluido ? ' · excluída' : ''}</span></td>`
       + meses.map(k => {
           const e = estadoPagMes(a, k);
           const curto = { pago: e.txt, nao: 'não pagou', atras: 'atrasado', pend: 'a receber', fora: '' }[e.cls];
@@ -2489,11 +2509,11 @@ let assessStatus = 'ativas';
 function setAssessStatus(s) { assessStatus = s; renderAssessorias(); }
 
 function renderAssessorias() {
-  const todos = getAssessorias();
   const mesAtual = mesKeyAtual();
   const nomeMesAtual = nomeMesLongo(mesAtual);
 
-  const info = todos.map(a => {
+  const excluidas = getAssessorias().filter(a => a.excluido).map(a => ({ a, sit: 'excluida', status: statusAssessMes(a, mesAtual), dias: 0 }));
+  const info = getAssessoriasVisiveis().map(a => {
     const sit = situacaoAssess(a, mesAtual);
     const status = statusAssessMes(a, mesAtual);
     const dias = diasParaRenovar(a, mesAtual);
@@ -2509,7 +2529,8 @@ function renderAssessorias() {
   const breve     = emCarteira.filter(i => i.breve);
   const paradas   = emCarteira.filter(i => i.parada);
   const pagas     = emCarteira.filter(i => i.status === 'pago');
-  const recebido  = soma(pagas, i => parseFloat(i.a.pagamentos[mesAtual].valor) || 0);
+  // Recebido soma todas as lojas que pagaram neste mês, inclusive as que foram excluídas depois
+  const recebido  = getAssessorias().reduce((s, a) => s + (parseFloat(a.pagamentos?.[mesAtual]?.valor) || 0), 0);
   const esperado  = recebido + soma(emCarteira.filter(i => i.status !== 'pago'), valorDe);
   const mrr       = soma(emCarteira, valorDe);
   const clientes  = new Set(emCarteira.map(i => (i.a.nome || '').trim().toLowerCase())).size;
@@ -2548,6 +2569,7 @@ function renderAssessorias() {
     ['paradas',  'Paradas +14d',     paradas],
     ['inativas', 'Inativas',         info.filter(i => i.sit === 'inativa')],
     ['todas',    'Todas',            info],
+    ...(excluidas.length || assessStatus === 'excluidas' ? [['excluidas', 'Excluídas', excluidas]] : []),
   ];
   document.getElementById('as-chips').innerHTML = filtros.map(([k, l, arr]) =>
     `<button class="as-chip${assessStatus === k ? ' on' : ''}" role="tab" aria-selected="${assessStatus === k}" onclick="setAssessStatus('${k}')">${l} <b>${arr.length}</b></button>`).join('');
@@ -2576,6 +2598,7 @@ function renderAssessorias() {
     const pg = a.pagamentos && a.pagamentos[mesAtual];
     let renovNota = '';
     if (status === 'pago') renovNota = `<small style="color:var(--green)">pago em ${pg.data ? pg.data.split('-').reverse().slice(0,2).join('/') : nomeMesAtual}</small>`;
+    else if (i.sit === 'excluida') renovNota = `<small style="color:var(--muted)">excluída em ${new Date(a.excluidoEm || Date.now()).toLocaleDateString('pt-BR')}</small>`;
     else if (i.sit === 'inativa') renovNota = `<small style="color:var(--muted)">último pagamento: ${nomeMes(Object.keys(a.pagamentos).sort().pop())}</small>`;
     else if (dias < 0) renovNota = `<small style="color:var(--red)">venceu há ${-dias} dia${dias === -1 ? '' : 's'}</small>`;
     else if (dias === 0) renovNota = `<small style="color:var(--st-warning)">vence hoje</small>`;
@@ -2584,9 +2607,9 @@ function renderAssessorias() {
 
     const pill = status === 'pago'
       ? `<button class="as-pill pago" onclick="abrirModalPagamento('${a.id}')" title="Ver/registrar pagamento"><i class="g-st g-st-good">✓</i>Pago ${brl(parseFloat(pg.valor) || 0)}</button>`
-      : status === 'atrasado' && i.sit !== 'inativa'
+      : status === 'atrasado' && i.sit !== 'inativa' && i.sit !== 'excluida'
       ? `<button class="as-pill atrasado" onclick="abrirModalPagamento('${a.id}')" title="Registrar pagamento"><i class="g-st g-st-critical">!</i>Atrasado</button>`
-      : `<button class="as-pill pendente" onclick="abrirModalPagamento('${a.id}')" title="Registrar pagamento">${i.sit === 'inativa' ? 'Sem pagamento' : 'A receber'}</button>`;
+      : `<button class="as-pill pendente" onclick="abrirModalPagamento('${a.id}')" title="Registrar pagamento">${i.sit === 'inativa' || i.sit === 'excluida' ? 'Sem pagamento' : 'A receber'}</button>`;
 
     const hoje = new Date(); hoje.setHours(0,0,0,0);
     const mexidaHtml = Object.keys(MEXIDA_TIPOS).map(tipo => {
@@ -2623,7 +2646,9 @@ function renderAssessorias() {
         <div class="action-btns">
           <button class="btn btn-green btn-sm" onclick="abrirModalPagamento('${a.id}')" title="Registrar pagamento">💳</button>
           <button class="btn btn-ghost btn-sm" onclick="abrirModalAssess('${a.id}')" title="Editar">✏️</button>
-          <button class="btn btn-red btn-sm" onclick="deletarAssess('${a.id}')" title="Excluir">🗑</button>
+          ${a.excluido
+            ? `<button class="btn btn-ghost btn-sm" onclick="restaurarAssess('${a.id}')" title="Restaurar">↩︎ Restaurar</button>`
+            : `<button class="btn btn-red btn-sm" onclick="deletarAssess('${a.id}')" title="Excluir">🗑</button>`}
         </div>
       </td>
     </tr>${histAbertos.has(a.id) ? `<tr class="as-hist-row"><td colspan="7">${histAssessHtml(a)}</td></tr>` : ''}`;
@@ -2692,7 +2717,7 @@ function quemSou() {
 // Lojas que aparecem na lista de escolha (ativas e novas; inativas ficam de fora)
 function lojasParaTarefa() {
   const mk = mesKeyAtual();
-  return getAssessorias()
+  return getAssessoriasVisiveis()
     .filter(a => situacaoAssess(a, mk) !== 'inativa')
     .sort((a, b) => (a.loja || '').localeCompare(b.loja || '', 'pt-BR'));
 }
@@ -2702,7 +2727,7 @@ function opcoesLojas(sel) {
 
 function todasTarefas() {
   const out = [];
-  for (const a of getAssessorias())
+  for (const a of getAssessoriasVisiveis())
     for (const [id, t] of Object.entries(a.tarefas || {}))
       if (t && t.texto) out.push({ ...t, id, lojaId: a.id, loja: a.loja, cliente: a.nome });
   return out;
@@ -3689,7 +3714,7 @@ function projecaoMesAtual(atual, anterior) {
   const hoje = new Date(), dia = hoje.getDate();
   const diasMes = new Date(hoje.getFullYear(), hoje.getMonth()+1, 0).getDate();
   const p = { ...atual };
-  const faltaRenovar = getAssessorias().filter(a => !pagou(a, atual.mk) && pagou(a, anterior.mk));
+  const faltaRenovar = getAssessoriasVisiveis().filter(a => !pagou(a, atual.mk) && pagou(a, anterior.mk));
   p.assess = atual.assess + faltaRenovar.reduce((s, a) => s + (parseFloat(a.valor) || 0), 0);
   if (dia < 7) { p.cursos = anterior.cursos; p.meta = anterior.meta; }
   else { p.cursos = atual.cursos * diasMes / dia; p.meta = atual.meta * diasMes / dia; }
@@ -3972,7 +3997,7 @@ const nomesLista = (arr, max = 5) => arr.slice(0, max).map(a => esc(a.nome) + (a
 function renderGeralAlertas(atual, fechado, antes, proj) {
   const al = [];
   const assess = getAssessorias();
-  const ativas = assess.filter(a => pagou(a, atual.mk) || pagou(a, fechado.mk));
+  const ativas = assess.filter(a => !a.excluido && (pagou(a, atual.mk) || pagou(a, fechado.mk)));
   const hoje = new Date(); hoje.setHours(0,0,0,0);
 
   if (dbAuth.currentUser) {
@@ -3980,7 +4005,7 @@ function renderGeralAlertas(atual, fechado, antes, proj) {
     if (atrasadas.length) al.push({ nivel:'critical', t:`${atrasadas.length} loja${atrasadas.length>1?'s':''} com renovação vencida`,
       d:`${nomesLista(atrasadas)}. Somam ${brl(atrasadas.reduce((s,a)=>s+(parseFloat(a.valor)||0),0))}/mês. Cobre hoje.`, a:['Ver assessorias','assessorias'] });
 
-    const sairam = assess.filter(a => pagou(a, antes.mk) && !pagou(a, fechado.mk));
+    const sairam = assess.filter(a => !a.excluido && pagou(a, antes.mk) && !pagou(a, fechado.mk));
     if (sairam.length) al.push({ nivel:'serious', t:`${sairam.length} loja${sairam.length>1?'s não renovaram':' não renovou'} em ${nomeMesLongo(fechado.mk)}`,
       d:`${nomesLista(sairam)}. São ${brl(sairam.reduce((s,a)=>s+(parseFloat(a.pagamentos?.[antes.mk]?.valor)||parseFloat(a.valor)||0),0))}/mês que pararam de entrar. Vale uma conversa pra entender o motivo.`, a:['Ver assessorias','assessorias'] });
 
