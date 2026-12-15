@@ -1,15 +1,15 @@
 {
-  "gerado_em": "14/12/2026 às 05:22 (BRT)",
-  "periodo": "01/12 – 14/12/2026",
+  "gerado_em": "15/12/2026 às 02:52 (BRT)",
+  "periodo": "01/12 – 15/12/2026",
   "mes_key": "2026-12",
   "kpis": {
-    "vendas": 29,
-    "bruto": 2046.57,
-    "liq": 1772.33,
-    "gasto_meta": 1032.09,
-    "lucro": 740.24,
-    "roas": 1.72,
-    "ticket": 70.57
+    "vendas": 33,
+    "bruto": 2297.04,
+    "liq": 1990.47,
+    "gasto_meta": 1110.85,
+    "lucro": 879.62,
+    "roas": 1.79,
+    "ticket": 69.61
   },
   "dias": [
     {
@@ -162,23 +162,35 @@
       "vendas": 3,
       "bruto": 242.57,
       "liq": 211.64,
-      "gasto_meta": 92.79,
+      "gasto_meta": 92.85,
       "gasto_por_conta": {
-        "Robotics Guide": 92.79
+        "Robotics Guide": 92.85
       },
-      "lucro": 118.85,
+      "lucro": 118.79,
       "roas": 2.28
     },
     {
       "dia": "14/12",
+      "vendas": 4,
+      "bruto": 250.47,
+      "liq": 218.14,
+      "gasto_meta": 76.78,
+      "gasto_por_conta": {
+        "Robotics Guide": 76.78
+      },
+      "lucro": 141.36,
+      "roas": 2.84
+    },
+    {
+      "dia": "15/12",
       "vendas": 0,
       "bruto": 0.0,
       "liq": 0.0,
-      "gasto_meta": 1.61,
+      "gasto_meta": 3.53,
       "gasto_por_conta": {
-        "Robotics Guide": 1.61
+        "Robotics Guide": 3.53
       },
-      "lucro": -1.61,
+      "lucro": -3.53,
       "roas": 0.0
     }
   ],
@@ -197,12 +209,23 @@
     {
       "semana": "Semana 2",
       "periodo": "08/12 – 14/12",
-      "vendas": 12,
-      "bruto": 913.57,
-      "liq": 793.81,
-      "gasto_meta": 473.38,
-      "lucro": 320.43,
-      "roas": 1.68,
+      "vendas": 16,
+      "bruto": 1164.04,
+      "liq": 1011.95,
+      "gasto_meta": 548.61,
+      "lucro": 463.34,
+      "roas": 1.84,
+      "atual": false
+    },
+    {
+      "semana": "Semana 3",
+      "periodo": "15/12 – 15/12",
+      "vendas": 0,
+      "bruto": 0.0,
+      "liq": 0.0,
+      "gasto_meta": 3.53,
+      "lucro": -3.53,
+      "roas": 0.0,
       "atual": true
     }
   ],
