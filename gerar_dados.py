@@ -1,6 +1,6 @@
 """
 Gera data/latest.json e data/YYYY-MM.json (um por mês, desde Jan/2025)
-com dados do Meta + Hotmart. Roda via GitHub Actions (workflow_dispatch ou cron).
+com dados do Meta + Hotmart + SaaS. Roda via GitHub Actions (workflow_dispatch ou cron).
 """
 import urllib.request, urllib.parse, json, os, calendar, sys
 from datetime import datetime, timezone, timedelta
@@ -132,6 +132,100 @@ def meta_ads(token, since, until):
                 })
     return sorted(results, key=lambda x: x['gasto'], reverse=True)
 
+# ── SaaS (Firestore do projeto shopee-relatorio) ───────────────
+# As licenças ficam em outro projeto Firebase, com regras restritas ao admin.
+# Aqui entramos com uma conta de serviço, que passa por cima das regras.
+# Publicamos SÓ o total por mês — nunca e-mail de assinante.
+SAAS_PROJECT = 'shopee-relatorio'
+TAXA_MP_SAAS = 0.0499   # ~4,99% do Mercado Pago; espelha o index.html
+
+def _saas_token(sa):
+    import jwt   # PyJWT, instalado no workflow
+    agora = int(datetime.now(timezone.utc).timestamp())
+    assertion = jwt.encode({
+        'iss':   sa['client_email'],
+        'scope': 'https://www.googleapis.com/auth/datastore',
+        'aud':   'https://oauth2.googleapis.com/token',
+        'iat':   agora,
+        'exp':   agora + 3600,
+    }, sa['private_key'], algorithm='RS256')
+    body = urllib.parse.urlencode({
+        'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'assertion':  assertion,
+    }).encode()
+    req = urllib.request.Request('https://oauth2.googleapis.com/token', data=body, method='POST')
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())['access_token']
+
+def _campo(fields, nome):
+    """Desembrulha o valor tipado que o Firestore REST devolve."""
+    v = (fields or {}).get(nome) or {}
+    if 'stringValue'    in v: return v['stringValue']
+    if 'timestampValue' in v: return v['timestampValue']
+    if 'doubleValue'    in v: return float(v['doubleValue'])
+    if 'integerValue'   in v: return float(v['integerValue'])
+    return None
+
+def _ts(valor):
+    """Timestamp do Firestore -> datetime em BRT. Corta nanossegundos."""
+    if not valor: return None
+    t = valor.replace('Z', '+00:00')
+    if '.' in t:
+        inteiro, resto = t.split('.', 1)
+        frac = ''.join(c for c in resto if c.isdigit())[:6]
+        fuso = resto[len(''.join(c for c in resto if c.isdigit())):] or '+00:00'
+        t = f'{inteiro}.{frac}{fuso}'
+    return datetime.fromisoformat(t).astimezone(BRT)
+
+def saas_por_mes():
+    """{'YYYY-MM': liquido}. None quando não há credencial ou a leitura falha."""
+    bruto = os.environ.get('FIREBASE_SA_JSON', '').strip()
+    if not bruto:
+        print('⚠️ FIREBASE_SA_JSON não definido: SaaS fica de fora (valor já publicado é mantido).')
+        return None
+    try:
+        sa = json.loads(bruto)
+        token = _saas_token(sa)
+        url_base = (f'https://firestore.googleapis.com/v1/projects/{SAAS_PROJECT}'
+                    f'/databases/(default)/documents/licencas')
+        por_mes, page_token, lidas = defaultdict(float), None, 0
+        while True:
+            params = {'pageSize': 300}
+            if page_token: params['pageToken'] = page_token
+            req = urllib.request.Request(url_base + '?' + urllib.parse.urlencode(params),
+                                         headers={'Authorization': f'Bearer {token}'})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                data = json.loads(r.read())
+            for doc in data.get('documents', []):
+                f      = doc.get('fields', {})
+                email  = doc.get('name', '').rsplit('/', 1)[-1]
+                status = _campo(f, 'status') or ''
+                valor  = _campo(f, 'valor') or 0
+                pago   = _ts(_campo(f, 'pagoEm'))
+                lidas += 1
+                # Mesmas regras do Hub (saasConta): sem canceladas, sem valor
+                # zerado, sem compra de teste. Conta no mês do pagamento.
+                if status == 'cancelada' or valor <= 0 or '+test' in email.lower():
+                    continue
+                if not pago:
+                    continue
+                por_mes[pago.strftime('%Y-%m')] += valor * (1 - TAXA_MP_SAAS)
+            page_token = data.get('nextPageToken')
+            if not page_token: break
+        print(f'💳 SaaS: {lidas} licenças lidas · {len(por_mes)} meses com receita')
+        return {k: round(v, 2) for k, v in por_mes.items()}
+    except Exception as e:
+        print(f'⚠️ SaaS indisponível ({type(e).__name__}: {e}): mantendo o valor já publicado.')
+        return None
+
+def saas_publicado(mk):
+    """Valor de SaaS já gravado em data/<mk>.json, para não regredir numa falha."""
+    try:
+        with open(f'data/{mk}.json', encoding='utf-8') as f:
+            return json.load(f)['kpis'].get('saas')
+    except Exception:
+        return None
+
 # ── Main ───────────────────────────────────────────────────────
 meta_token    = env('META_ACCESS_TOKEN')
 hotmart_basic = env('HOTMART_BASIC')
@@ -197,6 +291,15 @@ for d in meta_raw:
     meta_mes[dk[:7]]['gasto'] += spend
     meta_mes[dk[:7]]['compras_pixel'] += purchases
 
+print('💳 Buscando SaaS (Firestore)...')
+saas_mes = saas_por_mes()
+
+def saas_do_mes(mk):
+    """Valor do mês: o recém-lido ou, se a leitura falhou, o já publicado."""
+    if saas_mes is not None:
+        return round(saas_mes.get(mk, 0.0), 2)
+    return saas_publicado(mk)
+
 print('🎨 Buscando criativos (mês vigente)...')
 criativos = meta_ads(meta_token, m_start.strftime('%Y-%m-%d'), until_str)
 
@@ -207,7 +310,9 @@ def fmt_mes(mk):
     return f'{MESES[mo]}/{yr}'
 
 # Todos os meses com atividade (Hotmart ou Meta ou receita externa)
-all_months = sorted(set(list(hm_mes.keys()) + list(meta_mes.keys()) + list(RECEITA_EXTERNA.keys())))
+all_months = sorted(set(list(hm_mes.keys()) + list(meta_mes.keys())
+                        + list(RECEITA_EXTERNA.keys())
+                        + list(saas_mes.keys() if saas_mes else [])))
 prev_months = [m for m in all_months if m < curr_key]
 
 # Semanas de um conjunto de dias
@@ -254,6 +359,9 @@ for mk in reversed(prev_months):
     if ext:
         entry['receita_externa'] = round(ext['liq'], 2)
         entry['fonte_externa']   = ext['fonte']
+    saas_m = saas_do_mes(mk)
+    if saas_m is not None:
+        entry['saas'] = saas_m
     historico.append(entry)
 
 # Monta o JSON de um mês (kpis + dias + semanas; criativos só no vigente)
@@ -308,6 +416,11 @@ def build_month(mk):
     if ext:
         data['kpis']['receita_externa'] = round(ext['liq'], 2)
         data['kpis']['fonte_externa']   = ext['fonte']
+    # SaaS entra como campo próprio, FORA de 'liq' e de 'lucro': a aba Financeiro
+    # do Hub soma o SaaS à parte, e embutir aqui contaria a receita duas vezes.
+    saas_m = saas_do_mes(mk)
+    if saas_m is not None:
+        data['kpis']['saas'] = saas_m
     return data
 
 # Grava um JSON por mês + latest
@@ -323,3 +436,5 @@ with open('data/latest.json', 'w', encoding='utf-8') as f:
 k = data_curr['kpis']
 print(f'✅ Dados salvos: data/latest.json + {len(prev_months)+1} arquivos mensais')
 print(f"   {k['vendas']} vendas · R${k['liq']:.0f} líq · R${k['gasto_meta']:.0f} Meta · Lucro R${k['lucro']:.0f} · ROAS {k['roas']:.2f}x")
+if 'saas' in k:
+    print(f"   SaaS do mês: R${k['saas']:.2f} (líquido, já sem a taxa do Mercado Pago)")

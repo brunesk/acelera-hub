@@ -69,6 +69,7 @@ em `index.html`), somando todas as frentes do mês corrente:
 | 🎓 Cursos | `data/latest.json` | líquido Hotmart do mês + receita externa |
 | 🤝 Mentorias | Firebase `/slots.json` + `/config.json` | slots do mês já ocupados × preço configurado |
 | 🏪 Assessorias | Firebase `/assessorias.json` | pagamentos registrados no mês |
+| 💳 SaaS | `data/latest.json` (`kpis.saas`) | assinaturas pagas no mês, sem teste/canceladas, menos 4,99% do Mercado Pago |
 | 💰 Receitas avulsas | Firebase `/financeiro/lancamentos.json` | lançamentos `tipo: receita` com data no mês |
 
 | Sai | Origem | Como é somado |
@@ -80,7 +81,7 @@ em `index.html`), somando todas as frentes do mês corrente:
 O número em destaque é o **lucro líquido**:
 
 ```
-receita = cursos + mentorias + assessorias + receitas avulsas
+receita = cursos + mentorias + assessorias + SaaS + receitas avulsas
 custos  = Meta Ads + custos fixos + gastos avulsos
 lucro   = receita − custos
 ```
@@ -100,12 +101,25 @@ para não ocupar espaço com zeros.
 
 O lucro aparece verde quando positivo e vermelho quando negativo, em todos os tamanhos.
 
-**O SaaS continua de fora.** No Hub, as licenças vêm do Firestore e exigem login
-Google de administrador; um widget não tem como autenticar. Então o lucro do widget
-fica **menor** que o do Hub pelo valor do SaaS líquido do mês (`saasReceitaMes`, já
-descontados os 4,99% do Mercado Pago). O rodapé do tamanho grande avisa "sem SaaS".
-Para fechar essa lacuna, o `gerar_dados.py` precisaria publicar o total de SaaS no
-JSON — aí o widget lê de lá, sem autenticação.
+### SaaS
+
+As licenças ficam no Firestore de outro projeto (`shopee-relatorio`), com regras
+restritas ao e-mail de administrador — um widget não tem como autenticar. Por isso
+quem lê é o `gerar_dados.py`, no GitHub Actions, com uma **conta de serviço**, e
+publica apenas o **total do mês** em `kpis.saas`. Nenhum e-mail de assinante vai
+para o JSON.
+
+Para ligar, crie a conta de serviço no projeto `shopee-relatorio` (papel
+*Cloud Datastore User* basta, só leitura é suficiente) e salve o JSON inteiro da
+chave no secret **`FIREBASE_SA_JSON`** do repositório. Enquanto o secret não
+existir, o pipeline roda normalmente, só sem o campo — e o widget mostra
+"sem SaaS" no rodapé em vez de fingir que a receita é zero.
+
+O valor fica **fora** de `kpis.liq` e de `kpis.lucro` de propósito: a aba Financeiro
+do Hub já soma o SaaS à parte, e embutir no líquido contaria a receita duas vezes.
+
+Se uma rodada falhar ao ler o Firestore, o script reaproveita o valor já publicado
+naquele mês em vez de gravar zero por cima.
 
 Se o Firebase não responder, o widget mostra só os cursos, zera as outras fontes e
 marca `⚠︎` no cabeçalho com um aviso no rodapé — ele nunca finge que mentorias e

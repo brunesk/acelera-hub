@@ -19,10 +19,15 @@ jobs:
         with:
           python-version: '3.11'
 
+      # Assinatura do JWT da conta de servico (leitura do Firestore do SaaS).
+      - name: Instalar dependencias
+        run: pip install --quiet "pyjwt[crypto]==2.*"
+
       - name: Gerar dados JSON
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
           HOTMART_BASIC: ${{ secrets.HOTMART_BASIC }}
+          FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
         run: python gerar_dados.py
 
       - name: Commit e push

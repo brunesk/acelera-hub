@@ -79,7 +79,8 @@ async function coletar() {
 // RECEITA = cursos + mentorias + assessorias + lançamentos de receita
 // CUSTOS  = Meta Ads + custos fixos + lançamentos de despesa
 // LUCRO   = receita − custos
-// Fora da conta: SaaS (Firestore, exige login de administrador).
+// SaaS entra quando o pipeline publica kpis.saas; se o campo não vier,
+// o widget não inventa zero — avisa que a fonte está faltando.
 function consolidar(d) {
   const k = d.cursos.kpis;
   const mesKey = d.cursos.mes_key;
@@ -111,14 +112,18 @@ function consolidar(d) {
   const itensFixos = Object.values(d.fixos || {});
   const fixos = itensFixos.reduce((s, f) => s + (parseFloat(f.valor) || 0), 0);
 
+  // SaaS: líquido do mês, publicado por gerar_dados.py. Ausente = desconhecido.
+  const temSaas = k.saas !== undefined && k.saas !== null;
+  const saas    = temSaas ? (Number(k.saas) || 0) : 0;
+
   const meta    = Number(k.gasto_meta) || 0;
-  const receita = cursos + mentorias + assessorias + extraRec;
+  const receita = cursos + mentorias + assessorias + extraRec + saas;
   const custos  = meta + fixos + extraDesp;
   const lucro   = receita - custos;
   const margem  = receita > 0 ? Math.round((lucro / receita) * 100) : 0;
 
   return {
-    mesKey, cursos, mentorias, assessorias, extraRec, realizadas,
+    mesKey, cursos, mentorias, assessorias, extraRec, saas, temSaas, realizadas,
     meta, fixos, extraDesp, qtdFixos: itensFixos.length,
     receita, custos, lucro, margem,
   };
@@ -226,7 +231,8 @@ function grafico(w, c, largura, altura) {
     { valor: c.cursos,      cor: C.green  },
     { valor: c.mentorias,   cor: C.blue   },
     { valor: c.assessorias, cor: C.purple },
-    { valor: c.extraRec,    cor: C.amber  },
+    { valor: c.saas,        cor: C.amber  },
+    { valor: c.extraRec,    cor: C.text   },
   ], largura, altura));
   img.imageSize = new Size(largura, altura);
   img.centerAlignImage();
@@ -309,9 +315,13 @@ function widgetMedio(d, c) {
   fonte(dir, C.blue,   'Mentorias',   moeda(c.mentorias,   { compacto: true }));
   dir.addSpacer(4);
   fonte(dir, C.purple, 'Assessorias', moeda(c.assessorias, { compacto: true }));
+  if (c.saas > 0) {
+    dir.addSpacer(4);
+    fonte(dir, C.amber, 'SaaS', moeda(c.saas, { compacto: true }));
+  }
   if (c.extraRec > 0) {
     dir.addSpacer(4);
-    fonte(dir, C.amber, 'Avulsos', moeda(c.extraRec, { compacto: true }));
+    fonte(dir, C.text, 'Avulsos', moeda(c.extraRec, { compacto: true }));
   }
 
   w.addSpacer(9);
@@ -343,9 +353,13 @@ function widgetGrande(d, c) {
   fonte(w, C.blue,   `Mentorias (${c.realizadas})`,  moeda(c.mentorias),   { tam: 12 });
   w.addSpacer(5);
   fonte(w, C.purple, 'Assessorias de Loja',          moeda(c.assessorias), { tam: 12 });
+  if (c.saas > 0) {
+    w.addSpacer(5);
+    fonte(w, C.amber, 'SaaS — assinaturas',           moeda(c.saas),        { tam: 12 });
+  }
   if (c.extraRec > 0) {
     w.addSpacer(5);
-    fonte(w, C.amber, 'Receitas avulsas',             moeda(c.extraRec),    { tam: 12 });
+    fonte(w, C.text, 'Receitas avulsas',              moeda(c.extraRec),    { tam: 12 });
   }
   w.addSpacer(6);
   grafico(w, c, 300, 7);
@@ -368,7 +382,7 @@ function widgetGrande(d, c) {
   w.addSpacer();
   const rodape = d.parcial
     ? 'Firebase indisponível — mostrando só os cursos'
-    : `Atualizado ${d.cursos.gerado_em || ''} · sem SaaS`;
+    : `Atualizado ${d.cursos.gerado_em || ''}${c.temSaas ? '' : ' · sem SaaS'}`;
   texto(w, rodape, { cor: d.parcial ? C.amber : C.muted, tam: 8, opacidade: 0.8 });
 
   return w;
