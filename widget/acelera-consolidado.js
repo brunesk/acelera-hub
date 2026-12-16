@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  ACELERA HUB — Widget CONSOLIDADO (app Scriptable)
-//  Faturamento do mês por fonte: cursos + mentorias + assessorias.
-//  Replica a lógica da aba Financeiro do Hub (calcFinanceiro).
+//  Lucro líquido do mês: todas as receitas menos todos os gastos.
+//  Espelha numerosDoMes() / calcFinanceiro() da aba Financeiro do Hub.
 //  Instalação: veja widget/README.md
 // ═══════════════════════════════════════════════════════════════
 
@@ -9,9 +9,6 @@ const DATA_URL  = 'https://brunesk.github.io/acelera-hub/data/latest.json';
 const DB        = 'https://mentorias-bruno-default-rtdb.firebaseio.com';
 const PANEL_URL = 'https://brunesk.github.io/acelera-hub/';
 const CACHE     = 'acelera-hub-consolidado.json';
-
-// Custo fixo mensal — mesmo valor usado na aba Financeiro do Hub.
-const FIXOS = 311;
 
 const C = {
   bg1:    '#141726',
@@ -46,16 +43,20 @@ async function coletar() {
     cursos = null;
   }
 
-  let slots = {}, assessorias = {}, config = {};
+  let slots = {}, assessorias = {}, config = {}, fixos = {}, lancamentos = {};
   try {
-    const [s, a, c] = await Promise.all([
+    const [s, a, c, f, l] = await Promise.all([
       json(`${DB}/slots.json`),
       json(`${DB}/assessorias.json`),
       json(`${DB}/config.json`),
+      json(`${DB}/financeiro/fixos.json`),
+      json(`${DB}/financeiro/lancamentos.json`),
     ]);
     slots       = s || {};
     assessorias = a || {};
     config      = c || {};
+    fixos       = f || {};
+    lancamentos = l || {};
   } catch (e) {
     parcial = true;
   }
@@ -69,23 +70,27 @@ async function coletar() {
     return null;
   }
 
-  const dados = { cursos, slots, assessorias, config, parcial };
+  const dados = { cursos, slots, assessorias, config, fixos, lancamentos, parcial };
   fm.writeString(cachePath, JSON.stringify(dados));
   return Object.assign(dados, { offline: false });
 }
 
-// ── Cálculo (espelha calcFinanceiro do index.html) ─────────────
+// ── Cálculo (espelha numerosDoMes do index.html) ───────────────
+// RECEITA = cursos + mentorias + assessorias + lançamentos de receita
+// CUSTOS  = Meta Ads + custos fixos + lançamentos de despesa
+// LUCRO   = receita − custos
+// Fora da conta: SaaS (Firestore, exige login de administrador).
 function consolidar(d) {
   const k = d.cursos.kpis;
   const mesKey = d.cursos.mes_key;
 
-  // Cursos: líquido Hotmart + receita externa, já calculado no pipeline.
-  const cursos = Math.round(Number(k.liq) || 0);
+  // Cursos: líquido Hotmart do mês + receita externa, já pronto no pipeline.
+  const cursos = Number(k.liq) || 0;
 
-  // Assessorias: pagamentos registrados no mês selecionado.
+  // Assessorias: pagamentos registrados no mês.
   const assessorias = Object.values(d.assessorias || {}).reduce((s, a) => {
     const p = a && a.pagamentos && a.pagamentos[mesKey];
-    return s + ((p && Number(p.valor)) || 0);
+    return s + ((p && parseFloat(p.valor)) || 0);
   }, 0);
 
   // Mentorias: slots do mês já ocupados × preço configurado.
@@ -95,13 +100,28 @@ function consolidar(d) {
   ).length;
   const mentorias = realizadas * preco;
 
-  const total  = cursos + mentorias + assessorias;
-  const meta   = Math.round(Number(k.gasto_meta) || 0);
-  const custos = meta + FIXOS;
-  const lucro  = total - custos;
-  const margem = total > 0 ? Math.round((lucro / total) * 100) : 0;
+  // Lançamentos manuais do mês, por tipo.
+  const soma = tipo => Object.values(d.lancamentos || {})
+    .filter(l => l && l.tipo === tipo && String(l.data || '').slice(0, 7) === mesKey)
+    .reduce((s, l) => s + (parseFloat(l.valor) || 0), 0);
+  const extraRec  = soma('receita');
+  const extraDesp = soma('despesa');
 
-  return { mesKey, cursos, mentorias, assessorias, realizadas, total, meta, custos, lucro, margem };
+  // Custos fixos: todos os itens cadastrados contam em todo mês.
+  const itensFixos = Object.values(d.fixos || {});
+  const fixos = itensFixos.reduce((s, f) => s + (parseFloat(f.valor) || 0), 0);
+
+  const meta    = Number(k.gasto_meta) || 0;
+  const receita = cursos + mentorias + assessorias + extraRec;
+  const custos  = meta + fixos + extraDesp;
+  const lucro   = receita - custos;
+  const margem  = receita > 0 ? Math.round((lucro / receita) * 100) : 0;
+
+  return {
+    mesKey, cursos, mentorias, assessorias, extraRec, realizadas,
+    meta, fixos, extraDesp, qtdFixos: itensFixos.length,
+    receita, custos, lucro, margem,
+  };
 }
 
 // ── Formatação ─────────────────────────────────────────────────
@@ -206,6 +226,7 @@ function grafico(w, c, largura, altura) {
     { valor: c.cursos,      cor: C.green  },
     { valor: c.mentorias,   cor: C.blue   },
     { valor: c.assessorias, cor: C.purple },
+    { valor: c.extraRec,    cor: C.amber  },
   ], largura, altura));
   img.imageSize = new Size(largura, altura);
   img.centerAlignImage();
@@ -244,7 +265,7 @@ function widgetPequeno(d, c) {
   fat.centerAlignContent();
   texto(fat, 'faturou', { cor: C.muted, tam: 9 });
   fat.addSpacer();
-  texto(fat, moeda(c.total, { compacto: true }), { cor: C.text, tam: 10, peso: 'bold' });
+  texto(fat, moeda(c.receita, { compacto: true }), { cor: C.text, tam: 10, peso: 'bold' });
   w.addSpacer(2);
   const cst = w.addStack();
   cst.centerAlignContent();
@@ -274,7 +295,7 @@ function widgetMedio(d, c) {
   const res = esq.addStack();
   res.centerAlignContent();
   texto(res, `margem ${c.margem}% · `, { cor: C.muted, tam: 9 });
-  texto(res, moeda(c.total, { compacto: true }), { cor: C.text, tam: 9, peso: 'bold' });
+  texto(res, moeda(c.receita, { compacto: true }), { cor: C.text, tam: 9, peso: 'bold' });
   texto(res, ' − ', { cor: C.muted, tam: 9 });
   texto(res, moeda(c.custos, { compacto: true }), { cor: C.red, tam: 9, peso: 'bold' });
 
@@ -288,6 +309,10 @@ function widgetMedio(d, c) {
   fonte(dir, C.blue,   'Mentorias',   moeda(c.mentorias,   { compacto: true }));
   dir.addSpacer(4);
   fonte(dir, C.purple, 'Assessorias', moeda(c.assessorias, { compacto: true }));
+  if (c.extraRec > 0) {
+    dir.addSpacer(4);
+    fonte(dir, C.amber, 'Avulsos', moeda(c.extraRec, { compacto: true }));
+  }
 
   w.addSpacer(9);
   grafico(w, c, 290, 8);
@@ -318,24 +343,32 @@ function widgetGrande(d, c) {
   fonte(w, C.blue,   `Mentorias (${c.realizadas})`,  moeda(c.mentorias),   { tam: 12 });
   w.addSpacer(5);
   fonte(w, C.purple, 'Assessorias de Loja',          moeda(c.assessorias), { tam: 12 });
+  if (c.extraRec > 0) {
+    w.addSpacer(5);
+    fonte(w, C.amber, 'Receitas avulsas',             moeda(c.extraRec),    { tam: 12 });
+  }
   w.addSpacer(6);
   grafico(w, c, 300, 7);
   w.addSpacer(5);
-  linhaValor(w, 'Faturamento total', moeda(c.total), C.text, { tam: 12, peso: 'bold' });
+  linhaValor(w, 'Receita total', moeda(c.receita), C.text, { tam: 12, peso: 'bold' });
 
   w.addSpacer(11);
   texto(w, 'SAIU', { cor: C.muted, tam: 9 });
   w.addSpacer(5);
-  linhaValor(w, 'Meta Ads',     moeda(-c.meta),  C.red, { tam: 12 });
+  linhaValor(w, 'Meta Ads', moeda(-c.meta), C.red, { tam: 12 });
   w.addSpacer(5);
-  linhaValor(w, 'Custos fixos', moeda(-FIXOS),   C.red, { tam: 12 });
+  linhaValor(w, `Custos fixos (${c.qtdFixos})`, moeda(-c.fixos), C.red, { tam: 12 });
+  if (c.extraDesp > 0) {
+    w.addSpacer(5);
+    linhaValor(w, 'Gastos avulsos', moeda(-c.extraDesp), C.red, { tam: 12 });
+  }
   w.addSpacer(5);
-  linhaValor(w, 'Custo total',  moeda(-c.custos), C.red, { tam: 12, peso: 'bold' });
+  linhaValor(w, 'Custo total', moeda(-c.custos), C.red, { tam: 12, peso: 'bold' });
 
   w.addSpacer();
   const rodape = d.parcial
-    ? 'Mentorias/assessorias indisponíveis — mostrando só cursos'
-    : `Atualizado ${d.cursos.gerado_em || ''}`;
+    ? 'Firebase indisponível — mostrando só os cursos'
+    : `Atualizado ${d.cursos.gerado_em || ''} · sem SaaS`;
   texto(w, rodape, { cor: d.parcial ? C.amber : C.muted, tam: 8, opacidade: 0.8 });
 
   return w;

@@ -61,36 +61,51 @@ Nos primeiros dias ela oscila bastante; ganha confiança depois da primeira sema
 
 ### `acelera-consolidado.js` — faturamento por fonte
 
-Replica o cálculo da aba **Financeiro** do Hub (`calcFinanceiro` em `index.html`),
-somando as três fontes do mês corrente:
+Espelha o cálculo da aba **Financeiro** do Hub (`numerosDoMes` / `calcFinanceiro`
+em `index.html`), somando todas as frentes do mês corrente:
 
-| Fonte | Origem | Como é somado |
+| Entra | Origem | Como é somado |
 |---|---|---|
 | 🎓 Cursos | `data/latest.json` | líquido Hotmart do mês + receita externa |
 | 🤝 Mentorias | Firebase `/slots.json` + `/config.json` | slots do mês já ocupados × preço configurado |
 | 🏪 Assessorias | Firebase `/assessorias.json` | pagamentos registrados no mês |
+| 💰 Receitas avulsas | Firebase `/financeiro/lancamentos.json` | lançamentos `tipo: receita` com data no mês |
 
-O número em destaque é o **lucro líquido**: as três fontes somadas menos todos os
-gastos (Meta Ads + `FIXOS`, o custo fixo mensal que espelha o valor do Hub —
-**se mudar lá, mude no script também**).
+| Sai | Origem | Como é somado |
+|---|---|---|
+| Meta Ads | `data/latest.json` | gasto do mês |
+| Custos fixos | Firebase `/financeiro/fixos.json` | todos os itens cadastrados, todo mês |
+| Gastos avulsos | Firebase `/financeiro/lancamentos.json` | lançamentos `tipo: despesa` com data no mês |
+
+O número em destaque é o **lucro líquido**:
 
 ```
-lucro = (cursos + mentorias + assessorias) − (Meta Ads + custos fixos)
+receita = cursos + mentorias + assessorias + receitas avulsas
+custos  = Meta Ads + custos fixos + gastos avulsos
+lucro   = receita − custos
 ```
+
+Os custos fixos e os lançamentos avulsos vêm do Firebase, os mesmos que você edita
+na aba Financeiro — **nada fica hardcoded no script**. Cadastrou um custo fixo novo
+no Hub, o widget já desconta na próxima atualização.
 
 | Tamanho | Conteúdo |
 |---|---|
 | **Pequeno** | Lucro líquido, margem, barra de proporção, faturou × gastou |
-| **Médio** | Lucro líquido, margem, a conta resumida, três fontes e barra |
-| **Grande** | Lucro líquido e margem no topo, depois o demonstrativo: ENTROU (três fontes + total) e SAIU (Meta Ads, fixos, total) |
+| **Médio** | Lucro líquido, margem, a conta resumida, as fontes e a barra |
+| **Grande** | Lucro líquido e margem no topo, depois o demonstrativo: ENTROU (fontes + receita total) e SAIU (Meta Ads, fixos, avulsos, custo total) |
+
+As linhas de receita avulsa e gasto avulso só aparecem quando há lançamento no mês,
+para não ocupar espaço com zeros.
 
 O lucro aparece verde quando positivo e vermelho quando negativo, em todos os tamanhos.
 
-**O SaaS fica de fora.** No Hub, as licenças SaaS vêm do Firestore e exigem login
-Google de administrador; um widget não tem como autenticar. Então o total do widget
-é menor que o do Hub exatamente pelo valor do SaaS do mês. Se isso incomodar, a
-saída é o `gerar_dados.py` publicar também um total de SaaS no JSON — aí o widget
-lê de lá, sem autenticação.
+**O SaaS continua de fora.** No Hub, as licenças vêm do Firestore e exigem login
+Google de administrador; um widget não tem como autenticar. Então o lucro do widget
+fica **menor** que o do Hub pelo valor do SaaS líquido do mês (`saasReceitaMes`, já
+descontados os 4,99% do Mercado Pago). O rodapé do tamanho grande avisa "sem SaaS".
+Para fechar essa lacuna, o `gerar_dados.py` precisaria publicar o total de SaaS no
+JSON — aí o widget lê de lá, sem autenticação.
 
 Se o Firebase não responder, o widget mostra só os cursos, zera as outras fontes e
 marca `⚠︎` no cabeçalho com um aviso no rodapé — ele nunca finge que mentorias e
@@ -134,4 +149,4 @@ Tudo fica no topo do `acelera-widget.js`:
 - `C` — paleta de cores.
 - Em `acelera-widget.js`, `dias.slice(-14)` define quantos dias entram no mini-gráfico.
 - Em `acelera-faturamento.js`, a função `projecao(...)` define o cálculo da projeção.
-- Em `acelera-consolidado.js`, `FIXOS` é o custo fixo mensal e `DB` é o Firebase.
+- Em `acelera-consolidado.js`, `DB` é o Firebase. Os custos vêm de lá, não do script.
