@@ -26,43 +26,49 @@ const C = {
 const fm = FileManager.local();
 const cachePath = fm.joinPath(fm.documentsDirectory(), CACHE);
 
+// O Firebase responde 401 com corpo {"error":"Permission denied"} — que é JSON
+// válido. Sem checar status e campo `error`, uma recusa vira "zero" silencioso.
 async function json(url) {
   const req = new Request(url);
   req.timeoutInterval = 12;
-  return await req.loadJSON();
+  try {
+    const data = await req.loadJSON();
+    const status = (req.response && req.response.statusCode) || 200;
+    if (status >= 400 || (data && data.error !== undefined)) {
+      return { ok: false, motivo: status === 401 || status === 403 ? 'sem permissão' : `erro ${status}` };
+    }
+    return { ok: true, data: data || {} };
+  } catch (e) {
+    return { ok: false, motivo: 'falhou' };
+  }
 }
 
-// Busca as três fontes. Cursos é obrigatório; Firebase é opcional —
-// se cair, o widget ainda mostra o resto e sinaliza que faltou fonte.
+// Busca cada fonte de forma independente: a recusa de uma não pode zerar as
+// outras nem virar R$ 0 na tela. `bloqueadas` guarda o que não veio.
 async function coletar() {
-  let cursos = null, parcial = false;
-  try {
-    cursos = await json(DATA_URL);
-    if (!cursos || !cursos.kpis) throw new Error('payload inválido');
-  } catch (e) {
-    cursos = null;
-  }
+  const rc = await json(DATA_URL);
+  const cursos = rc.ok && rc.data && rc.data.kpis ? rc.data : null;
 
-  let slots = {}, assessorias = {}, config = {}, fixos = {}, lancamentos = {};
-  try {
-    const [s, a, c, f, l] = await Promise.all([
-      json(`${DB}/slots.json`),
-      json(`${DB}/assessorias.json`),
-      json(`${DB}/config.json`),
-      json(`${DB}/financeiro/fixos.json`),
-      json(`${DB}/financeiro/lancamentos.json`),
-    ]);
-    slots       = s || {};
-    assessorias = a || {};
-    config      = c || {};
-    fixos       = f || {};
-    lancamentos = l || {};
-  } catch (e) {
-    parcial = true;
-  }
+  const alvos = [
+    ['slots',       `${DB}/slots.json`,                      'mentorias'],
+    ['assessorias', `${DB}/assessorias.json`,                'assessorias'],
+    ['config',      `${DB}/config.json`,                     'preço da mentoria'],
+    ['fixos',       `${DB}/financeiro/fixos.json`,           'custos fixos'],
+    ['lancamentos', `${DB}/financeiro/lancamentos.json`,     'lançamentos avulsos'],
+  ];
+  const res = await Promise.all(alvos.map(([, url]) => json(url)));
+
+  const fb = {}, bloqueadas = [];
+  alvos.forEach(([chave, , rotulo], i) => {
+    if (res[i].ok) {
+      fb[chave] = res[i].data;
+    } else {
+      fb[chave] = {};
+      bloqueadas.push(`${rotulo} (${res[i].motivo})`);
+    }
+  });
 
   if (!cursos) {
-    // Sem o arquivo de cursos não há mês de referência; cai para o cache.
     if (fm.fileExists(cachePath)) {
       try { return Object.assign(JSON.parse(fm.readString(cachePath)), { offline: true }); }
       catch (_) {}
@@ -70,7 +76,7 @@ async function coletar() {
     return null;
   }
 
-  const dados = { cursos, slots, assessorias, config, fixos, lancamentos, parcial };
+  const dados = Object.assign({ cursos, bloqueadas }, fb);
   fm.writeString(cachePath, JSON.stringify(dados));
   return Object.assign(dados, { offline: false });
 }
@@ -122,8 +128,15 @@ function consolidar(d) {
   const lucro   = receita - custos;
   const margem  = receita > 0 ? Math.round((lucro / receita) * 100) : 0;
 
+  const bloqueadas = d.bloqueadas || [];
+  const faltando = r => bloqueadas.some(b => b.startsWith(r));
+
   return {
     mesKey, cursos, mentorias, assessorias, extraRec, saas, temSaas, realizadas,
+    bloqueadas,
+    semAssess: faltando('assessorias'),
+    semFixos:  faltando('custos fixos'),
+    semAvulsos: faltando('lançamentos'),
     meta, fixos, extraDesp, qtdFixos: itensFixos.length,
     receita, custos, lucro, margem,
   };
@@ -158,6 +171,9 @@ function texto(pai, valor, { cor = C.text, tam = 12, peso = 'regular', opacidade
 
 const corLucro = v => (Number(v) || 0) >= 0 ? C.green : C.red;
 
+// Valor de uma fonte recusada nunca aparece como R$ 0.
+const ouTraco = (bloqueada, valor) => bloqueada ? '—' : valor;
+
 function fundo(w) {
   const g = new LinearGradient();
   g.colors = [new Color(C.bg1), new Color(C.bg2)];
@@ -173,7 +189,7 @@ function cabecalho(w, d, c) {
   l.addSpacer(4);
   texto(l, d.cursos.periodo || '', { cor: C.muted, tam: 9 });
   l.addSpacer();
-  if (d.offline || d.parcial) texto(l, '⚠︎', { cor: C.amber, tam: 9 });
+  if (d.offline || (d.bloqueadas || []).length) texto(l, '⚠︎', { cor: C.amber, tam: 9 });
 }
 
 // Linha de legenda: ● rótulo ......... valor
@@ -314,7 +330,7 @@ function widgetMedio(d, c) {
   dir.addSpacer(4);
   fonte(dir, C.blue,   'Mentorias',   moeda(c.mentorias,   { compacto: true }));
   dir.addSpacer(4);
-  fonte(dir, C.purple, 'Assessorias', moeda(c.assessorias, { compacto: true }));
+  fonte(dir, C.purple, 'Assessorias', ouTraco(c.semAssess, moeda(c.assessorias, { compacto: true })));
   if (c.saas > 0) {
     dir.addSpacer(4);
     fonte(dir, C.amber, 'SaaS', moeda(c.saas, { compacto: true }));
@@ -352,7 +368,7 @@ function widgetGrande(d, c) {
   w.addSpacer(5);
   fonte(w, C.blue,   `Mentorias (${c.realizadas})`,  moeda(c.mentorias),   { tam: 12 });
   w.addSpacer(5);
-  fonte(w, C.purple, 'Assessorias de Loja',          moeda(c.assessorias), { tam: 12 });
+  fonte(w, C.purple, 'Assessorias de Loja',          ouTraco(c.semAssess, moeda(c.assessorias)), { tam: 12 });
   if (c.saas > 0) {
     w.addSpacer(5);
     fonte(w, C.amber, 'SaaS — assinaturas',           moeda(c.saas),        { tam: 12 });
@@ -371,7 +387,8 @@ function widgetGrande(d, c) {
   w.addSpacer(5);
   linhaValor(w, 'Meta Ads', moeda(-c.meta), C.red, { tam: 12 });
   w.addSpacer(5);
-  linhaValor(w, `Custos fixos (${c.qtdFixos})`, moeda(-c.fixos), C.red, { tam: 12 });
+  linhaValor(w, c.semFixos ? 'Custos fixos' : `Custos fixos (${c.qtdFixos})`,
+             ouTraco(c.semFixos, moeda(-c.fixos)), C.red, { tam: 12 });
   if (c.extraDesp > 0) {
     w.addSpacer(5);
     linhaValor(w, 'Gastos avulsos', moeda(-c.extraDesp), C.red, { tam: 12 });
@@ -380,10 +397,11 @@ function widgetGrande(d, c) {
   linhaValor(w, 'Custo total', moeda(-c.custos), C.red, { tam: 12, peso: 'bold' });
 
   w.addSpacer();
-  const rodape = d.parcial
-    ? 'Firebase indisponível — mostrando só os cursos'
+  const faltou = (d.bloqueadas || []).length > 0;
+  const rodape = faltou
+    ? `Fora da conta: ${d.bloqueadas.join(', ')}`
     : `Atualizado ${d.cursos.gerado_em || ''}${c.temSaas ? '' : ' · sem SaaS'}`;
-  texto(w, rodape, { cor: d.parcial ? C.amber : C.muted, tam: 8, opacidade: 0.8 });
+  texto(w, rodape, { cor: faltou ? C.amber : C.muted, tam: 8, opacidade: 0.85 });
 
   return w;
 }

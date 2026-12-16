@@ -121,9 +121,18 @@ do Hub já soma o SaaS à parte, e embutir no líquido contaria a receita duas v
 Se uma rodada falhar ao ler o Firestore, o script reaproveita o valor já publicado
 naquele mês em vez de gravar zero por cima.
 
-Se o Firebase não responder, o widget mostra só os cursos, zera as outras fontes e
-marca `⚠︎` no cabeçalho com um aviso no rodapé — ele nunca finge que mentorias e
-assessorias foram zero de verdade.
+### Permissão no Firebase
+
+As regras do Realtime Database liberam `/slots` e `/config` para qualquer um (a
+página pública de agendamento precisa), mas **`/assessorias` e `/financeiro` só para
+a equipe autenticada** — o Hub manda um token Google em `?auth=` em toda chamada
+(veja o comentário em `index.html`, perto de `const DB =`).
+
+O widget lê anonimamente, então hoje essas rotas voltam `401` com corpo
+`{"error":"Permission denied"}` — que é JSON válido. Por isso o widget verifica o
+status HTTP e o campo `error`: uma recusa aparece como `—` e é nomeada no rodapé,
+nunca como R$ 0. Enquanto isso não for resolvido, o widget subestima a receita
+(sem assessorias) e os custos (sem fixos e avulsos).
 
 ## O que entra no "líquido" (widget de faturamento)
 
