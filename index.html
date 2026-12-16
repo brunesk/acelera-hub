@@ -631,6 +631,16 @@ body {
 .as-tipo.on::after { content:''; position:absolute; left:18px; right:18px; bottom:-1px; height:3px; border-radius:3px 3px 0 0; background:var(--tipo); }
 .as-tipo .s b { color:var(--text); font-weight:700; }
 .as-tipo-alerta { margin-top:4px; font-size:12px; font-weight:700; color:var(--red); }
+.as-tipo-esc { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.as-tipo-op { display:flex; align-items:center; gap:10px; text-align:left; padding:11px 12px; border-radius:var(--radius-sm); cursor:pointer;
+  background:var(--surface); border:1.5px solid var(--border2); font-family:inherit; color:var(--text); transition:border-color .15s, background .15s; }
+.as-tipo-op .ic { font-size:18px; }
+.as-tipo-op b { display:block; font-size:14px; }
+.as-tipo-op small { display:block; font-size:12px; color:var(--muted); }
+.as-tipo-op:hover { border-color:var(--muted); }
+.as-tipo-op.completa.on { border-color:var(--amber); background:var(--amber-dim); box-shadow:0 0 0 3px var(--amber-neon); }
+.as-tipo-op.basica.on   { border-color:var(--blue);  background:var(--blue-dim);  box-shadow:0 0 0 3px var(--blue-neon); }
+@media(max-width:480px){ .as-tipo-esc { grid-template-columns:1fr; } }
 .as-tag { display:inline-block; margin-top:5px; padding:1px 8px; border-radius:20px; font-size:11.5px; font-weight:700; }
 .as-tag-completa { background:var(--amber-dim); color:var(--amber-ink); }
 .as-tag-basica   { background:var(--blue-dim); color:#1d4ed8; }
@@ -1590,16 +1600,17 @@ body {
         <div class="field"><label>Senha</label><input type="text" id="a-senha" placeholder="senha123"></div>
       </div>
       <div class="field-row">
-        <div class="field"><label>Valor mensal (R$)</label><input type="number" id="a-valor" placeholder="500" oninput="dicaTipoAssess()"></div>
+        <div class="field"><label>Valor mensal (R$)</label><input type="number" id="a-valor" placeholder="500"></div>
         <div class="field"><label>Dia da renovação (todo mês)</label><input type="number" id="a-renov-dia" min="1" max="31" placeholder="Ex: 10"></div>
       </div>
-      <div class="field"><label for="a-tipo">Tipo de assessoria</label>
-        <select id="a-tipo" onchange="dicaTipoAssess()">
-          <option value="">Automático pelo valor (até R$ 500 = básica)</option>
-          <option value="completa">Completa</option>
-          <option value="basica">Básica</option>
-        </select>
-        <div class="g-hint" id="a-tipo-dica" style="margin-top:5px;"></div>
+      <div class="field"><label>Tipo de gestão</label>
+        <input type="hidden" id="a-tipo">
+        <div class="as-tipo-esc" role="radiogroup" aria-label="Tipo de gestão">
+          <button type="button" class="as-tipo-op completa" data-t="completa" role="radio" onclick="escolherTipoAssess('completa')">
+            <span class="ic">⭐</span><span><b>Completa</b><small>exige mais atenção e trabalho</small></span></button>
+          <button type="button" class="as-tipo-op basica" data-t="basica" role="radio" onclick="escolherTipoAssess('basica')">
+            <span class="ic">🌱</span><span><b>Básica</b><small>acompanhamento mais leve</small></span></button>
+        </div>
       </div>
       <div class="field"><label>ROAS ideal desta loja</label><input type="number" id="a-roas" step="0.1" min="0" placeholder="Ex: 8"></div>
       <div class="field-row">
@@ -2304,26 +2315,43 @@ let todosAssessorias = {};
 function getAssessorias() { return Object.values(todosAssessorias); }
 function getAssessoriasVisiveis() { return getAssessorias().filter(a => !a.excluido); }
 
-// Tipo de assessoria: 'completa' ou 'basica'. Se o cadastro não diz, vai pelo valor:
-// até R$ 500 = básica, acima de R$ 500 = completa.
-const LIMITE_BASICA = 500;
+// Tipo de gestão: 'completa' ou 'basica'. Quem decide é o Bruno no cadastro da loja
+// (campo `tipo`), nunca o valor da mensalidade.
 const TIPOS_ASSESS = {
   completa: { nome: 'Completas', um: 'Completa', icone: '⭐', desc: 'exigem mais atenção e trabalho' },
   basica:   { nome: 'Básicas',   um: 'Básica',   icone: '🌱', desc: 'acompanhamento mais leve' },
 };
-function tipoAssess(a) {
-  if (a.tipo === 'completa' || a.tipo === 'basica') return a.tipo;
-  return (parseFloat(a.valor) || 0) > LIMITE_BASICA ? 'completa' : 'basica';
+const temTipo = a => a.tipo === 'completa' || a.tipo === 'basica';
+// Só para lojas cadastradas antes de existir o campo (16/12/2026): elas recebem, uma
+// única vez, o tipo pela tabela de preço daquela época (até R$500 = básica) e isso
+// fica gravado no cadastro. Depois disso o valor não influencia mais nada.
+const tipoInicialAntigo = a => (parseFloat(a.valor) || 0) > 500 ? 'completa' : 'basica';
+function tipoAssess(a) { return temTipo(a) ? a.tipo : tipoInicialAntigo(a); }
+
+async function gravarTiposAntigos() {
+  const faltam = getAssessorias().filter(a => !temTipo(a));
+  if (!faltam.length) return;
+  let ok = 0;
+  for (const a of faltam) {
+    const tipo = tipoInicialAntigo(a);
+    try {
+      const r = await fetch(`${DB}/assessorias/${a.id}.json`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ tipo }) });
+      if (r.ok) { a.tipo = tipo; ok++; }
+    } catch(e) {}
+  }
+  if (ok) renderAssessorias();
 }
+
 let assessTipo = 'completa';   // aba aberta: 'completa' | 'basica' | 'todas'
 function setAssessTipo(t) { assessTipo = t; renderAssessorias(); }
 const doTipoAberto = a => assessTipo === 'todas' || tipoAssess(a) === assessTipo;
 
-function dicaTipoAssess() {
-  const sel = document.getElementById('a-tipo').value;
-  const valor = parseFloat(document.getElementById('a-valor').value) || 0;
-  document.getElementById('a-tipo-dica').textContent = sel ? ''
-    : `Pelo valor de ${brl(valor)}, fica como ${valor > LIMITE_BASICA ? 'Completa' : 'Básica'}.`;
+function escolherTipoAssess(t) {
+  document.getElementById('a-tipo').value = t || '';
+  document.querySelectorAll('.as-tipo-op').forEach(b => {
+    const on = b.dataset.t === t;
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+  });
 }
 
 async function carregarAssessorias() {
@@ -2332,6 +2360,7 @@ async function carregarAssessorias() {
     todosAssessorias = r.ok ? ((await r.json()) || {}) : {};
   } catch(e) { todosAssessorias = {}; }
   renderAssessorias();
+  gravarTiposAntigos();   // lojas antigas sem tipo: grava uma vez e pronto
   renderTarefas();
   atualizarGeral();
 }
@@ -2377,14 +2406,13 @@ function abrirModalAssess(id) {
       document.getElementById('a-mexida-afil').value = assess.afilMexida || '';
       document.getElementById('a-roas').value      = assess.roasIdeal || '';
       document.getElementById('a-obs').value       = assess.obs || '';
-      document.getElementById('a-tipo').value      = assess.tipo || '';
+      escolherTipoAssess(temTipo(assess) ? assess.tipo : '');
     }
   } else {
     ['a-nome','a-loja','a-url','a-login','a-senha','a-valor','a-renov-dia','a-mexida','a-mexida-ads','a-mexida-afil','a-roas','a-obs'].forEach(id => document.getElementById(id).value = '');
-    // nova assessoria já vem com o tipo da aba aberta
-    document.getElementById('a-tipo').value = assessTipo === 'todas' ? '' : assessTipo;
+    // nova assessoria já vem marcada com o tipo da aba aberta (dá pra trocar)
+    escolherTipoAssess(assessTipo === 'todas' ? '' : assessTipo);
   }
-  dicaTipoAssess();
   modal.classList.add('open');
 }
 function fecharModalAssess() { document.getElementById('modal-assess').classList.remove('open'); assessEditId = null; }
@@ -2395,6 +2423,8 @@ async function salvarAssess() {
   const renovDia = parseInt(document.getElementById('a-renov-dia').value) || null;
   if (!nome || !loja) { alert('Preencha nome e loja!'); return; }
   if (!renovDia || renovDia < 1 || renovDia > 31) { alert('Informe um dia de renovação válido (1-31)!'); return; }
+  const tipo = document.getElementById('a-tipo').value;
+  if (tipo !== 'completa' && tipo !== 'basica') { alert('Escolha o tipo de gestão: Completa ou Básica.'); return; }
   const id = assessEditId || Date.now().toString();
   const dados = {
     id, nome, loja,
@@ -2408,7 +2438,7 @@ async function salvarAssess() {
     afilMexida:   document.getElementById('a-mexida-afil').value || null,
     roasIdeal:    parseFloat(document.getElementById('a-roas').value) || null,
     obs:     document.getElementById('a-obs').value.trim(),
-    tipo:    document.getElementById('a-tipo').value || null,   // null = automático pelo valor
+    tipo,
     atualizadoEm: Date.now()
   };
   // PATCH em vez de PUT: preserva o historico de pagamentos ja registrado,
