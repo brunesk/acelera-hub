@@ -1,6 +1,7 @@
 """
 Gera data/latest.json e data/YYYY-MM.json (um por mês, desde Jan/2025)
-com dados do Meta + Hotmart + SaaS. Roda via GitHub Actions (workflow_dispatch ou cron).
+com dados do Meta + Hotmart + SaaS + Firebase (assessorias, mentorias, custos).
+Roda via GitHub Actions (workflow_dispatch ou cron).
 """
 import urllib.request, urllib.parse, json, os, calendar, sys
 from datetime import datetime, timezone, timedelta
@@ -139,12 +140,13 @@ def meta_ads(token, since, until):
 SAAS_PROJECT = 'shopee-relatorio'
 TAXA_MP_SAAS = 0.0499   # ~4,99% do Mercado Pago; espelha o index.html
 
-def _saas_token(sa):
+def _gcp_token(sa, scope):
+    """Troca o JWT assinado pela conta de serviço por um access_token."""
     import jwt   # PyJWT, instalado no workflow
     agora = int(datetime.now(timezone.utc).timestamp())
     assertion = jwt.encode({
         'iss':   sa['client_email'],
-        'scope': 'https://www.googleapis.com/auth/datastore',
+        'scope': scope,
         'aud':   'https://oauth2.googleapis.com/token',
         'iat':   agora,
         'exp':   agora + 3600,
@@ -185,7 +187,7 @@ def saas_por_mes():
         return None
     try:
         sa = json.loads(bruto)
-        token = _saas_token(sa)
+        token = _gcp_token(sa, 'https://www.googleapis.com/auth/datastore')
         url_base = (f'https://firestore.googleapis.com/v1/projects/{SAAS_PROJECT}'
                     f'/databases/(default)/documents/licencas')
         por_mes, page_token, lidas = defaultdict(float), None, 0
@@ -223,6 +225,83 @@ def saas_publicado(mk):
     try:
         with open(f'data/{mk}.json', encoding='utf-8') as f:
             return json.load(f)['kpis'].get('saas')
+    except Exception:
+        return None
+
+# ── Realtime Database (assessorias, mentorias, custos) ─────────
+# As regras do banco liberam /slots e /config para qualquer um, mas
+# /assessorias e /financeiro só para a equipe autenticada. Por isso lemos
+# aqui, com conta de serviço, e publicamos SÓ totais — nunca nome de loja,
+# descrição de lançamento ou qualquer dado de pessoa.
+DB_URL     = 'https://mentorias-bruno-default-rtdb.firebaseio.com'
+DB_SCOPES  = ('https://www.googleapis.com/auth/firebase.database'
+              ' https://www.googleapis.com/auth/userinfo.email')
+DB_CAMINHOS = ('assessorias', 'slots', 'config', 'financeiro/fixos', 'financeiro/lancamentos')
+
+def _db_get(caminho, token):
+    url = f'{DB_URL}/{caminho}.json?access_token={urllib.parse.quote(token)}'
+    with urllib.request.urlopen(url, timeout=40) as r:
+        return json.loads(r.read()) or {}
+
+def _num(v):
+    try:    return float(v)
+    except (TypeError, ValueError): return 0.0
+
+def dados_rtdb():
+    """Agregados por mês vindos do Firebase. None se não der para ler."""
+    bruto = os.environ.get('FIREBASE_DB_SA_JSON', '').strip()
+    if not bruto:
+        print('⚠️ FIREBASE_DB_SA_JSON não definido: assessorias/mentorias/custos '
+              'ficam de fora (valores já publicados são mantidos).')
+        return None
+    try:
+        sa = json.loads(bruto)
+        token = _gcp_token(sa, DB_SCOPES)
+        raw = {c: _db_get(c, token) for c in DB_CAMINHOS}
+
+        # Assessorias: pagamentos registrados, por mês.
+        assess = defaultdict(float)
+        for a in (raw['assessorias'] or {}).values():
+            for mk, pg in ((a or {}).get('pagamentos') or {}).items():
+                assess[mk] += _num((pg or {}).get('valor'))
+
+        # Mentorias: slots já ocupados no mês x preço configurado.
+        preco = _num((raw['config'] or {}).get('preco'))
+        ment_qtd = defaultdict(int)
+        for sl in (raw['slots'] or {}).values():
+            data = (sl or {}).get('data')
+            if isinstance(data, str) and not (sl or {}).get('disponivel'):
+                ment_qtd[data[:7]] += 1
+
+        # Custos fixos: todos os itens cadastrados valem para todo mês.
+        itens_fixos = list((raw['financeiro/fixos'] or {}).values())
+        fixos = sum(_num((f or {}).get('valor')) for f in itens_fixos)
+
+        # Lançamentos avulsos, por tipo e por mês da data.
+        avulsos = {'receita': defaultdict(float), 'despesa': defaultdict(float)}
+        for l in (raw['financeiro/lancamentos'] or {}).values():
+            tipo = (l or {}).get('tipo')
+            data = str((l or {}).get('data') or '')
+            if tipo in avulsos and len(data) >= 7:
+                avulsos[tipo][data[:7]] += _num(l.get('valor'))
+
+        print(f'🏪 RTDB: {len(raw["assessorias"] or {})} assessorias · '
+              f'{sum(ment_qtd.values())} mentorias ocupadas · '
+              f'{len(itens_fixos)} custos fixos (R${fixos:.2f}/mês)')
+        return {
+            'assess': dict(assess), 'ment_qtd': dict(ment_qtd), 'preco': preco,
+            'fixos': round(fixos, 2), 'fixos_qtd': len(itens_fixos),
+            'extra_rec': dict(avulsos['receita']), 'extra_desp': dict(avulsos['despesa']),
+        }
+    except Exception as e:
+        print(f'⚠️ RTDB indisponível ({type(e).__name__}: {e}): mantendo os valores já publicados.')
+        return None
+
+def campo_publicado(mk, nome):
+    """Campo já gravado em data/<mk>.json, para não regredir numa falha."""
+    try:
+        with open(f'data/{mk}.json', encoding='utf-8') as f:
+            return json.load(f)['kpis'].get(nome)
     except Exception:
         return None
 
@@ -294,6 +373,26 @@ for d in meta_raw:
 print('💳 Buscando SaaS (Firestore)...')
 saas_mes = saas_por_mes()
 
+print('🏪 Buscando assessorias/mentorias/custos (Realtime Database)...')
+rtdb = dados_rtdb()
+
+def extras_do_mes(mk):
+    """Agregados do mês: os recém-lidos ou, se a leitura falhou, os publicados."""
+    if rtdb is None:
+        return {n: campo_publicado(mk, n) for n in
+                ('assessorias', 'mentorias', 'mentorias_qtd', 'fixos', 'fixos_qtd',
+                 'extra_receita', 'extra_despesa')}
+    qtd = rtdb['ment_qtd'].get(mk, 0)
+    return {
+        'assessorias':   round(rtdb['assess'].get(mk, 0.0), 2),
+        'mentorias':     round(qtd * rtdb['preco'], 2),
+        'mentorias_qtd': qtd,
+        'fixos':         rtdb['fixos'],
+        'fixos_qtd':     rtdb['fixos_qtd'],
+        'extra_receita': round(rtdb['extra_rec'].get(mk, 0.0), 2),
+        'extra_despesa': round(rtdb['extra_desp'].get(mk, 0.0), 2),
+    }
+
 def saas_do_mes(mk):
     """Valor do mês: o recém-lido ou, se a leitura falhou, o já publicado."""
     if saas_mes is not None:
@@ -312,7 +411,10 @@ def fmt_mes(mk):
 # Todos os meses com atividade (Hotmart ou Meta ou receita externa)
 all_months = sorted(set(list(hm_mes.keys()) + list(meta_mes.keys())
                         + list(RECEITA_EXTERNA.keys())
-                        + list(saas_mes.keys() if saas_mes else [])))
+                        + list(saas_mes.keys() if saas_mes else [])
+                        + (list(rtdb['assess'].keys()) + list(rtdb['ment_qtd'].keys())
+                           + list(rtdb['extra_rec'].keys()) + list(rtdb['extra_desp'].keys())
+                           if rtdb else [])))
 prev_months = [m for m in all_months if m < curr_key]
 
 # Semanas de um conjunto de dias
@@ -362,6 +464,9 @@ for mk in reversed(prev_months):
     saas_m = saas_do_mes(mk)
     if saas_m is not None:
         entry['saas'] = saas_m
+    for nome, valor in extras_do_mes(mk).items():
+        if valor is not None:
+            entry[nome] = valor
     historico.append(entry)
 
 # Monta o JSON de um mês (kpis + dias + semanas; criativos só no vigente)
@@ -421,6 +526,10 @@ def build_month(mk):
     saas_m = saas_do_mes(mk)
     if saas_m is not None:
         data['kpis']['saas'] = saas_m
+    # Agregados do Firebase: só totais, nunca nome de loja ou descrição.
+    for nome, valor in extras_do_mes(mk).items():
+        if valor is not None:
+            data['kpis'][nome] = valor
     return data
 
 # Grava um JSON por mês + latest

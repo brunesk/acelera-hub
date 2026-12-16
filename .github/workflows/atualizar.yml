@@ -28,6 +28,7 @@ jobs:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
           HOTMART_BASIC: ${{ secrets.HOTMART_BASIC }}
           FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
+          FIREBASE_DB_SA_JSON: ${{ secrets.FIREBASE_DB_SA_JSON }}
         run: python gerar_dados.py
 
       - name: Commit e push

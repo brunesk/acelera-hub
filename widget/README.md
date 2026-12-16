@@ -4,14 +4,14 @@ Widgets de tela de início que mostram os números do painel direto no iOS/iPadO
 sem precisar de Mac, Xcode ou conta paga de desenvolvedor.
 
 Todos leem `https://brunesk.github.io/acelera-hub/data/latest.json`, o mesmo
-arquivo que o painel usa. O consolidado lê também o Firebase das mentorias e
-assessorias — as mesmas URLs que a aba Financeiro do Hub consome.
+arquivo que o painel usa. O consolidado lê só esse arquivo: as demais
+frentes chegam nele já agregadas pelo `gerar_dados.py`.
 
 | Script | Número em destaque | Pergunta que responde | Fontes |
 |---|---|---|---|
 | [`acelera-widget.js`](acelera-widget.js) | Lucro dos cursos | "O tráfego está pagando?" | cursos |
 | [`acelera-faturamento.js`](acelera-faturamento.js) | Receita líquida de cursos | "Quanto entrou de curso no mês?" | cursos |
-| [`acelera-consolidado.js`](acelera-consolidado.js) | **Lucro líquido do negócio** | "Quanto sobrou no fim do mês?" | cursos + mentorias + assessorias |
+| [`acelera-consolidado.js`](acelera-consolidado.js) | **Lucro líquido do negócio** | "Quanto sobrou no fim do mês?" | todas as frentes |
 
 Dá para instalar os três e deixar lado a lado — são scripts independentes.
 
@@ -59,24 +59,26 @@ marcando o total do mês anterior — quando a curva cruza a linha, você bateu 
 passado. A **projeção** é linear: líquido até agora ÷ dias corridos × dias do mês.
 Nos primeiros dias ela oscila bastante; ganha confiança depois da primeira semana.
 
-### `acelera-consolidado.js` — faturamento por fonte
+### `acelera-consolidado.js` — lucro líquido do negócio
 
 Espelha o cálculo da aba **Financeiro** do Hub (`numerosDoMes` / `calcFinanceiro`
-em `index.html`), somando todas as frentes do mês corrente:
+em `index.html`). Lê **uma fonte só**: o JSON público do Pages. Todas as frentes já
+vêm agregadas de lá, publicadas pelo `gerar_dados.py` — o widget não fala com o
+Firebase e não guarda credencial nenhuma.
 
-| Entra | Origem | Como é somado |
+| Entra | Campo em `kpis` | Como é somado |
 |---|---|---|
-| 🎓 Cursos | `data/latest.json` | líquido Hotmart do mês + receita externa |
-| 🤝 Mentorias | Firebase `/slots.json` + `/config.json` | slots do mês já ocupados × preço configurado |
-| 🏪 Assessorias | Firebase `/assessorias.json` | pagamentos registrados no mês |
-| 💳 SaaS | `data/latest.json` (`kpis.saas`) | assinaturas pagas no mês, sem teste/canceladas, menos 4,99% do Mercado Pago |
-| 💰 Receitas avulsas | Firebase `/financeiro/lancamentos.json` | lançamentos `tipo: receita` com data no mês |
+| 🎓 Cursos | `liq` | líquido Hotmart do mês + receita externa |
+| 🤝 Mentorias | `mentorias` (+ `mentorias_qtd`) | slots do mês já ocupados × preço configurado |
+| 🏪 Assessorias | `assessorias` | pagamentos registrados no mês |
+| 💳 SaaS | `saas` | assinaturas pagas no mês, sem teste/canceladas, menos 4,99% do Mercado Pago |
+| 💰 Receitas avulsas | `extra_receita` | lançamentos `tipo: receita` com data no mês |
 
-| Sai | Origem | Como é somado |
+| Sai | Campo em `kpis` | Como é somado |
 |---|---|---|
-| Meta Ads | `data/latest.json` | gasto do mês |
-| Custos fixos | Firebase `/financeiro/fixos.json` | todos os itens cadastrados, todo mês |
-| Gastos avulsos | Firebase `/financeiro/lancamentos.json` | lançamentos `tipo: despesa` com data no mês |
+| Meta Ads | `gasto_meta` | gasto do mês |
+| Custos fixos | `fixos` (+ `fixos_qtd`) | todos os itens cadastrados, todo mês |
+| Gastos avulsos | `extra_despesa` | lançamentos `tipo: despesa` com data no mês |
 
 O número em destaque é o **lucro líquido**:
 
@@ -86,53 +88,40 @@ custos  = Meta Ads + custos fixos + gastos avulsos
 lucro   = receita − custos
 ```
 
-Os custos fixos e os lançamentos avulsos vêm do Firebase, os mesmos que você edita
-na aba Financeiro — **nada fica hardcoded no script**. Cadastrou um custo fixo novo
-no Hub, o widget já desconta na próxima atualização.
-
 | Tamanho | Conteúdo |
 |---|---|
 | **Pequeno** | Lucro líquido, margem, barra de proporção, faturou × gastou |
 | **Médio** | Lucro líquido, margem, a conta resumida, as fontes e a barra |
 | **Grande** | Lucro líquido e margem no topo, depois o demonstrativo: ENTROU (fontes + receita total) e SAIU (Meta Ads, fixos, avulsos, custo total) |
 
-As linhas de receita avulsa e gasto avulso só aparecem quando há lançamento no mês,
-para não ocupar espaço com zeros.
+**Campo ausente significa desconhecido, não zero.** Se o pipeline ainda não publicou
+uma frente, ela aparece como `—`, o cabeçalho ganha `⚠︎` e o rodapé do tamanho
+grande lista exatamente o que falta. O widget nunca inventa R$ 0 para uma fonte que
+não leu — foi esse o bug que fazia a assessoria "sumir" em silêncio.
 
-O lucro aparece verde quando positivo e vermelho quando negativo, em todos os tamanhos.
+## Secrets que o pipeline precisa
 
-### SaaS
-
-As licenças ficam no Firestore de outro projeto (`shopee-relatorio`), com regras
-restritas ao e-mail de administrador — um widget não tem como autenticar. Por isso
-quem lê é o `gerar_dados.py`, no GitHub Actions, com uma **conta de serviço**, e
-publica apenas o **total do mês** em `kpis.saas`. Nenhum e-mail de assinante vai
+Os dados de assessorias, mentorias, custos e SaaS não são públicos nas suas origens:
+as regras do Realtime Database liberam `/slots` e `/config` para qualquer um, mas
+`/assessorias` e `/financeiro` só para a equipe autenticada, e as licenças SaaS
+estão em outro projeto, restritas ao e-mail de administrador. Por isso quem lê é o
+`gerar_dados.py`, no GitHub Actions, com contas de serviço — e publica **somente
+totais**: nenhum nome de loja, descrição de lançamento ou e-mail de assinante vai
 para o JSON.
 
-Para ligar, crie a conta de serviço no projeto `shopee-relatorio` (papel
-*Cloud Datastore User* basta, só leitura é suficiente) e salve o JSON inteiro da
-chave no secret **`FIREBASE_SA_JSON`** do repositório. Enquanto o secret não
-existir, o pipeline roda normalmente, só sem o campo — e o widget mostra
-"sem SaaS" no rodapé em vez de fingir que a receita é zero.
+| Secret | Projeto | Papel mínimo | Sem ele |
+|---|---|---|---|
+| `FIREBASE_DB_SA_JSON` | `mentorias-bruno` | Firebase Realtime Database Viewer | assessorias, mentorias e custos ficam como `—` |
+| `FIREBASE_SA_JSON` | `shopee-relatorio` | Cloud Datastore User | SaaS fica como `—` |
 
-O valor fica **fora** de `kpis.liq` e de `kpis.lucro` de propósito: a aba Financeiro
-do Hub já soma o SaaS à parte, e embutir no líquido contaria a receita duas vezes.
+Em *Settings → Secrets and variables → Actions*, salve o JSON inteiro da chave em
+cada secret. O pipeline roda normalmente sem eles, só publica menos campos. E se uma
+rodada falhar ao ler, o script reaproveita o valor já publicado naquele mês em vez
+de gravar zero por cima.
 
-Se uma rodada falhar ao ler o Firestore, o script reaproveita o valor já publicado
-naquele mês em vez de gravar zero por cima.
-
-### Permissão no Firebase
-
-As regras do Realtime Database liberam `/slots` e `/config` para qualquer um (a
-página pública de agendamento precisa), mas **`/assessorias` e `/financeiro` só para
-a equipe autenticada** — o Hub manda um token Google em `?auth=` em toda chamada
-(veja o comentário em `index.html`, perto de `const DB =`).
-
-O widget lê anonimamente, então hoje essas rotas voltam `401` com corpo
-`{"error":"Permission denied"}` — que é JSON válido. Por isso o widget verifica o
-status HTTP e o campo `error`: uma recusa aparece como `—` e é nomeada no rodapé,
-nunca como R$ 0. Enquanto isso não for resolvido, o widget subestima a receita
-(sem assessorias) e os custos (sem fixos e avulsos).
+Como esses totais passam a ficar no JSON público do Pages, qualquer pessoa com a URL
+consegue lê-los — foi uma escolha consciente, em troca de o widget não precisar
+guardar credencial no aparelho.
 
 ## O que entra no "líquido" (widget de faturamento)
 
@@ -156,8 +145,7 @@ O pipeline não separa por produto: ele soma tudo sem olhar qual é
 
 - **Toque no widget** abre o painel completo no navegador.
 - **Os widgets de resultado e faturamento compartilham o mesmo cache local**, então
-  instalar ambos não dobra o tráfego de rede. O consolidado usa cache próprio,
-  porque guarda também os dados do Firebase.
+  instalar ambos não dobra o tráfego de rede. O consolidado usa cache próprio.
 - **Sem internet**: mostra o último dado baixado com um `⚠︎` no cabeçalho.
   Se nunca tiver baixado nada, exibe "Sem dados".
 - **Valores grandes** aparecem compactados (`R$ 14,3 mil`) para caber no widget.
@@ -172,4 +160,4 @@ Tudo fica no topo do `acelera-widget.js`:
 - `C` — paleta de cores.
 - Em `acelera-widget.js`, `dias.slice(-14)` define quantos dias entram no mini-gráfico.
 - Em `acelera-faturamento.js`, a função `projecao(...)` define o cálculo da projeção.
-- Em `acelera-consolidado.js`, `DB` é o Firebase. Os custos vêm de lá, não do script.
+- `acelera-consolidado.js` não tem nada para configurar: tudo vem do JSON.
