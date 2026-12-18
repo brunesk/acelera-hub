@@ -1978,13 +1978,38 @@ function mentorCardHtml(s, destaque) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <span class="badge badge-amber">${diaSemanaCurto(s.data)}, ${fmt(s.data)} · ${esc(s.hora)}</span>
           ${!s.disponivel && !s.pendente && waLink ? `<a href="${waLink}" target="_blank" rel="noopener" class="badge badge-green" style="text-decoration:none;">WhatsApp ${esc(s.clienteTel)}</a>` : ''}
+          ${s.videoUrl && s.videoEnviado ? `<span class="badge" style="background:var(--surface2);color:var(--muted);">✓ Vídeo enviado</span>` : ''}
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+        ${s.videoUrl && !s.videoEnviado ? `<button class="btn btn-green btn-sm" onclick="enviarVideoMentoria('${s.id}')">🎥 Enviar vídeo</button>` : ''}
         ${s.disponivel ? `<button class="btn btn-green btn-sm" onclick="abrirModalAgendar('${s.id}','${s.data}','${s.hora}')">+ Agendar</button>` : ''}
         <button class="btn btn-red btn-sm" onclick="deletarSlot('${s.id}')">Remover</button>
       </div>
     </div>`;
+}
+
+// Gravação já no YouTube (o script subir_mentorias.py grava videoUrl em clientes/<id>).
+// Abre o WhatsApp do cliente com o link e marca como enviado — aí o botão some.
+function enviarVideoMentoria(id) {
+  const s = todosSlots[id];
+  if (!s || !s.videoUrl) return;
+  const nome = (s.clienteNome || '').trim().split(/\s+/)[0] || '';
+  const nomeFmt = nome ? nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase() : '';
+  const msg = `Olá${nomeFmt ? ', ' + nomeFmt : ''}! Segue a gravação da nossa mentoria do dia ${fmt(s.data).slice(0, 5)}:\n${s.videoUrl}\n\nQualquer dúvida, é só me chamar!`;
+  const waNum = (s.clienteTel || '').replace(/\D/g, '');
+  if (waNum) {
+    window.open(`https://wa.me/55${waNum}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  } else {
+    navigator.clipboard.writeText(msg).catch(() => {});
+    alert('Esse cliente está sem WhatsApp na agenda. A mensagem com o link foi copiada — cole onde for enviar.');
+  }
+  s.videoEnviado = true;
+  renderMentorias();
+  fetch(`${DB}/clientes/${id}.json`, { method:'PATCH', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ videoEnviado: true, videoEnviadoEm: Date.now() }) })
+    .then(r => { if (!r.ok) throw new Error(r.status); })
+    .catch(() => { s.videoEnviado = false; renderMentorias(); alert('Não consegui marcar como enviado. Confira se está logado no Hub e tente de novo.'); });
 }
 
 function renderMentorias() {
