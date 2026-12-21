@@ -1,14 +1,14 @@
 {
-  "gerado_em": "21/12/2026 às 05:03 (BRT)",
+  "gerado_em": "21/12/2026 às 15:22 (BRT)",
   "periodo": "01/12 – 21/12/2026",
   "mes_key": "2026-12",
   "kpis": {
     "vendas": 46,
     "bruto": 3205.98,
     "liq": 2781.22,
-    "gasto_meta": 1589.3,
-    "lucro": 1191.92,
-    "roas": 1.75,
+    "gasto_meta": 1624.35,
+    "lucro": 1156.87,
+    "roas": 1.71,
     "ticket": 69.7
   },
   "dias": [
@@ -246,11 +246,11 @@
       "vendas": 3,
       "bruto": 197.0,
       "liq": 170.03,
-      "gasto_meta": 87.96,
+      "gasto_meta": 88.01,
       "gasto_por_conta": {
-        "Robotics Guide": 87.96
+        "Robotics Guide": 88.01
       },
-      "lucro": 82.07,
+      "lucro": 82.02,
       "roas": 1.93
     },
     {
@@ -258,11 +258,11 @@
       "vendas": 0,
       "bruto": 0.0,
       "liq": 0.0,
-      "gasto_meta": 5.38,
+      "gasto_meta": 40.38,
       "gasto_por_conta": {
-        "Robotics Guide": 5.38
+        "Robotics Guide": 40.38
       },
-      "lucro": -5.38,
+      "lucro": -40.38,
       "roas": 0.0
     }
   ],
@@ -295,9 +295,9 @@
       "vendas": 13,
       "bruto": 908.94,
       "liq": 790.75,
-      "gasto_meta": 481.81,
-      "lucro": 308.94,
-      "roas": 1.64,
+      "gasto_meta": 516.86,
+      "lucro": 273.89,
+      "roas": 1.53,
       "atual": true
     }
   ],
