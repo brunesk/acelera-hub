@@ -330,19 +330,19 @@ body {
   transition: border-color .15s, background .15s;
 }
 .cal-day.empty, .cal-day.passado { background: transparent; border-color: transparent; opacity: .45; }
-.cal-day.has-slot { background: var(--amber-dim); border-color: #f5c9b3; cursor:pointer; }
-.cal-day.has-slot:hover { border-color: var(--amber); }
-.cal-day.agendado { background: var(--green-dim); border-color: #bfe3cc; cursor:pointer; }
-.cal-day.agendado:hover { border-color: var(--green); }
-.cal-day.pendente { background: var(--orange-dim); border: 1px dashed #f0b48c; cursor:pointer; }
-.cal-day.pendente:hover { border-color: var(--orange); }
-.cal-day.pendente .cal-slot-nome { color: var(--orange); }
+.cal-day.has-slot { background: var(--green-dim); border-color: #bfe3cc; cursor:pointer; }
+.cal-day.has-slot:hover { border-color: var(--green); }
+.cal-day.agendado { background: var(--red-dim); border-color: #f3bcbc; cursor:pointer; }
+.cal-day.agendado:hover { border-color: var(--red); }
+.cal-day.pendente { background: #fef7d6; border: 1px dashed #dcb93a; cursor:pointer; }
+.cal-day.pendente:hover { border-color: #a16207; }
+.cal-day.pendente .cal-slot-nome, .cal-day.pendente .cal-slot-hora { color: #854d0e; }
 .cal-day.livre { cursor:pointer; }
 .cal-day.livre:hover { border-color: var(--border2); background: var(--surface); }
 .cal-day-num { font-size:15px; font-weight:600; color:var(--text); }
-.cal-slot-hora { font-size:11.5px; font-weight:700; color:var(--amber-ink); }
-.cal-day.agendado .cal-slot-hora { color: var(--green); }
-.cal-slot-nome { font-size:10.5px; font-weight:600; color:var(--green); max-width:92%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cal-slot-hora { font-size:11.5px; font-weight:700; color:var(--green); }
+.cal-day.agendado .cal-slot-hora { color: var(--red); }
+.cal-slot-nome { font-size:10.5px; font-weight:600; color:var(--red); max-width:92%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cal-legend { display:flex; gap:18px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid var(--border); font-size:13px; color:var(--muted); }
 .cal-legend-item { display:flex; align-items:center; gap:7px; }
 .cal-dot-l { width:10px;height:10px;border-radius:50%; flex-shrink:0; }
@@ -2111,8 +2111,9 @@ function renderCalendario() {
       <div class="cal-grid">${cells}</div>
       <div class="cal-legend">
         <div class="cal-legend-item"><div class="cal-dot-l" style="background:var(--surface3);border:1px solid var(--border2);"></div>Livre — clique para liberar</div>
-        <div class="cal-legend-item"><div class="cal-dot-l" style="background:var(--amber)"></div>Disponível neste mês <strong style="color:var(--amber)">(${disp})</strong></div>
-        <div class="cal-legend-item"><div class="cal-dot-l" style="background:var(--green)"></div>Agendado neste mês <strong style="color:var(--green)">(${agend})</strong></div>
+        <div class="cal-legend-item"><div class="cal-dot-l" style="background:var(--green)"></div>Disponível neste mês <strong style="color:var(--green)">(${disp})</strong></div>
+        <div class="cal-legend-item"><div class="cal-dot-l" style="background:var(--red)"></div>Agendado neste mês <strong style="color:var(--red)">(${agend})</strong></div>
+        <div class="cal-legend-item"><div class="cal-dot-l" style="background:#eab308"></div>Aguardando pagamento</div>
       </div>
     </div>`;
 }
