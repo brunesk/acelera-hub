@@ -507,6 +507,29 @@ body {
   .pn-f-texto, .pn-f-area { width:100%; min-width:0; }
 }
 
+/* ── AGENDA (compromissos com clientes) ───────────────── */
+.ag-dia { font-size:13.5px; font-weight:700; color:var(--muted2); margin:20px 0 8px; }
+.ag-dia:first-child { margin-top:0; }
+.ag-dia.hoje { color:var(--amber-ink); }
+.ag-item { display:flex; align-items:flex-start; gap:14px; padding:13px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); margin-bottom:8px; background:var(--surface); }
+.ag-item.feito { background:var(--surface3); }
+.ag-item.feito .ag-tit { color:var(--muted); }
+.ag-item.feito .tf-check { background:var(--green); border-color:var(--green); }
+.ag-item.feito .tf-check svg { opacity:1; }
+.ag-hora { width:52px; flex-shrink:0; font-size:16px; font-weight:700; padding-top:2px; }
+.ag-hora small { display:block; font-size:11.5px; font-weight:500; color:var(--muted); }
+.ag-corpo { flex:1; min-width:0; }
+.ag-tit { font-size:14.5px; font-weight:650; overflow-wrap:anywhere; }
+.ag-sub { font-size:13px; color:var(--muted); margin-top:2px; overflow-wrap:anywhere; white-space:pre-line; }
+.ag-item .pn-acoes a { border:1px solid var(--border); color:var(--muted2); border-radius:7px; padding:3px 9px; font-size:12px; text-decoration:none; }
+.ag-item .pn-acoes a:hover { background:var(--surface2); color:var(--text); }
+.cal-day.ag-tem { background:var(--blue-dim); border-color:#bcd0fa; cursor:pointer; }
+.cal-day.ag-tem:hover { border-color:var(--blue); }
+.cal-day.ag-tem .cal-slot-hora, .cal-day.ag-tem .cal-slot-nome { color:var(--blue); }
+.cal-day.ag-hoje { border-color:var(--amber); }
+.cal-day.ag-sel { box-shadow:0 0 0 2px var(--blue); }
+@media(max-width:640px){ .ag-item { gap:10px; padding:12px; } .ag-hora { width:46px; font-size:15px; } }
+
 .empty-state { text-align:center;padding:56px 20px;color:var(--muted); }
 .empty-state .icon { font-size:36px;margin-bottom:10px; }
 .empty-state p { font-size:14px;line-height:1.6; }
@@ -861,6 +884,11 @@ body {
     <div class="nav-item" onclick="showPage('financeiro')" id="nav-financeiro">
       <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5v.01M18 15.5v.01"/></svg></span>
       <span>Visão Financeira</span>
+    </div>
+    <div class="nav-item" onclick="showPage('agenda')" id="nav-agenda" title="Agenda">
+      <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
+      <span>Agenda</span>
+      <span class="nav-badge" id="nb-agenda" style="display:none">0</span>
     </div>
     <div class="nav-item" onclick="showPage('tarefas')" id="nav-tarefas">
       <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8.5 9l1.5 1.5 3-3M8.5 15.5l1.5 1.5 3-3"/></svg></span>
@@ -1305,6 +1333,39 @@ body {
     </div>
   </div>
 
+  <!-- ── PÁGINA: AGENDA ── -->
+  <div class="page g-viz" id="page-agenda">
+    <div class="container" style="max-width:980px;">
+      <div class="g-head">
+        <div>
+          <h2>Agenda</h2>
+          <p>Reuniões com clientes e outros compromissos · mentorias ficam na aba Mentorias</p>
+        </div>
+        <button class="btn btn-amber" onclick="abrirModalAgenda()">+ Novo compromisso</button>
+      </div>
+
+      <div class="mt-top">
+        <div class="block mt-prox" id="ag-prox"></div>
+        <div class="as-kpis">
+          <div class="g-kpi"><div class="g-kpi-label">Hoje</div><div class="g-kpi-val" id="ag-k-hoje">0</div><div class="as-k-sub">a fazer</div></div>
+          <div class="g-kpi"><div class="g-kpi-label">Próximos 7 dias</div><div class="g-kpi-val" id="ag-k-sem">0</div><div class="as-k-sub">contando hoje</div></div>
+          <div class="g-kpi"><div class="g-kpi-label">Neste mês</div><div class="g-kpi-val" id="ag-k-mes">0</div><div class="as-k-sub">no total</div></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">
+          <div class="as-chips" id="ag-ver" role="group" aria-label="Mostrar">
+            <button class="as-chip on" data-v="proximos" onclick="setAgVer('proximos')">Próximos</button>
+            <button class="as-chip" data-v="calendario" onclick="setAgVer('calendario')">Calendário</button>
+            <button class="as-chip" data-v="anteriores" onclick="setAgVer('anteriores')">Anteriores</button>
+          </div>
+        </div>
+        <div class="block-body" id="ag-content"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── PÁGINA: PLANO DO NEGÓCIO ── -->
   <div class="page" id="page-plano">
     <div class="container" style="max-width:1180px;">
@@ -1643,6 +1704,32 @@ body {
 </div>
 
 <!-- ══ MODAL: EDITAR TAREFA DO PLANO ═══════════════════════════ -->
+<div class="modal-overlay" id="modal-agenda" onclick="if(event.target===this)fecharModalAgenda()">
+  <div class="modal-box">
+    <div class="modal-title" id="ag-m-titulo">Novo compromisso</div>
+    <div class="form-grid">
+      <div class="field"><label for="ag-assunto">Assunto</label><input type="text" id="ag-assunto" placeholder="Ex: reunião para apresentar proposta"></div>
+      <div class="field-row">
+        <div class="field"><label for="ag-cliente">Cliente (opcional)</label><input type="text" id="ag-cliente" list="ag-clientes" placeholder="Nome do cliente" autocomplete="off"><datalist id="ag-clientes"></datalist></div>
+        <div class="field"><label for="ag-tel">WhatsApp (opcional)</label><input type="tel" id="ag-tel" placeholder="(11) 99999-9999"></div>
+      </div>
+      <div class="field-row-3">
+        <div class="field"><label for="ag-data">Data</label><input type="date" id="ag-data"></div>
+        <div class="field"><label for="ag-hora">Horário</label><input type="time" id="ag-hora"></div>
+        <div class="field"><label for="ag-dur">Duração</label><select id="ag-dur"><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1h</option><option value="90">1h30</option><option value="120">2h</option><option value="180">3h</option></select></div>
+      </div>
+      <div class="field"><label for="ag-local">Link ou local (opcional)</label><input type="text" id="ag-local" placeholder="Link do Meet/Zoom ou endereço"></div>
+      <div class="field"><label for="ag-nota">Anotações (opcional)</label><textarea id="ag-nota" rows="3" placeholder="O que conversar, o que levar..."></textarea></div>
+      <div class="aviso" id="ag-aviso" role="alert"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-red" id="ag-btn-excluir" onclick="excluirAgenda()" style="margin-right:auto;">Excluir</button>
+      <button class="btn btn-ghost" onclick="fecharModalAgenda()">Cancelar</button>
+      <button class="btn btn-amber" id="ag-btn-salvar" onclick="salvarAgenda()">Salvar</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-plano" onclick="if(event.target===this)fecharModalPlano()">
   <div class="modal-box" style="max-width:480px;">
     <div class="modal-title">Editar tarefa</div>
@@ -1816,6 +1903,7 @@ const pageTitles = {
   saas:         ['SaaS Gestão', 'Assinantes do Acelera Shopee Gestão Financeira · Mercado Pago'],
   financeiro:   ['Visão Financeira', 'Consolidado de receitas e custos do ecossistema'],
   tarefas:      ['Tarefas', 'O que fazer em cada loja de assessoria, dia a dia'],
+  agenda:       ['Agenda', 'Reuniões com clientes e outros compromissos'],
   plano:        ['Plano do negócio', 'Criativos, conteúdo, curso, sistema · o que fazer pra crescer'],
 };
 
@@ -1833,6 +1921,7 @@ function showPage(page) {
   if (page === 'geral') renderGeral();
   if (page === 'tarefas') renderTarefas();
   if (page === 'plano') renderPlano();
+  if (page === 'agenda') { renderAgenda(); if (dbAuth.currentUser) carregarAgenda(); }
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -3310,6 +3399,215 @@ function renderPlano() {
 }
 
 // ══════════════════════════════════════════════════════════════
+// AGENDA — reuniões com clientes e outros compromissos (não mentoria/gestão).
+// Ficam em financeiro/agenda/{id} (só com login; já entra no backup diário)
+// ══════════════════════════════════════════════════════════════
+let agItens = {}, agCarregada = false, agErro = false;
+let agVer = 'proximos', agMes = mesKeyAtual(), agDia = '', agEditId = null, agVerTodos = false;
+
+async function carregarAgenda() {
+  try {
+    const r = await fetch(`${DB}/financeiro/agenda.json`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    agItens = (await r.json()) || {};
+    agCarregada = true; agErro = false;
+  } catch(e) { agErro = true; }   // mantém na tela o que já tinha carregado
+  renderAgenda();
+}
+async function gravarAgenda(id, dados, metodo) {
+  const r = await fetch(`${DB}/financeiro/agenda/${id}.json`, {
+    method: metodo, headers: {'Content-Type':'application/json'}, body: dados ? JSON.stringify(dados) : undefined });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+function agLista() {
+  return Object.entries(agItens).filter(([, c]) => c && typeof c.data === 'string' && typeof c.hora === 'string')
+    .map(([id, c]) => ({ ...c, id })).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+}
+const agMin = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+const agDurTxt = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`;
+function agNomeDia(d) {
+  const hoje = dataLocalHoje();
+  const pre = d === hoje ? 'Hoje · ' : d === somaDias(hoje, 1) ? 'Amanhã · ' : '';
+  return `${pre}${diaSemanaCurto(d)}, ${fmt(d)}`;
+}
+function agWa(tel) {
+  const n = String(tel || '').replace(/\D/g, '');
+  return n.length < 10 ? '' : `https://wa.me/${n.length <= 11 ? '55' + n : n}`;
+}
+const agLink = l => /^https?:\/\//i.test(l || '') ? l : /^(meet\.google\.com|([\w-]+\.)?zoom\.us|teams\.microsoft\.com)\//i.test(l || '') ? 'https://' + l : '';
+
+// Outro compromisso ou mentoria marcada no mesmo horário (mentoria conta como 1h)
+function agConflito(c, ignorarId) {
+  const ini = agMin(c.hora), fim = ini + c.duracao;
+  const bate = (h, dur) => agMin(h) < fim && agMin(h) + dur > ini;
+  const outro = agLista().find(o => o.id !== ignorarId && !o.feito && o.data === c.data && bate(o.hora, o.duracao || 60));
+  if (outro) return `"${outro.titulo}" às ${outro.hora}`;
+  const m = Object.values(todosSlots).find(s => !s.disponivel && s.data === c.data && bate(s.hora, 60));
+  return m ? `mentoria${m.clienteNome ? ' com ' + m.clienteNome : ''} às ${m.hora}` : '';
+}
+
+function setAgVer(v) {
+  agVer = v;
+  document.querySelectorAll('#ag-ver .as-chip').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  renderAgenda();
+}
+function agMudarMes(n) {
+  const [a, m] = agMes.split('-').map(Number), d = new Date(a, m - 1 + n, 1);
+  agMes = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; agDia = '';
+  renderAgenda();
+}
+function agClicarDia(d) {
+  if (agLista().some(c => c.data === d)) { agDia = d; renderAgenda(); } else abrirModalAgenda(null, d);
+}
+
+function avisoAg(txt) {
+  const el = document.getElementById('ag-aviso');
+  el.textContent = txt; el.className = 'aviso erro'; el.style.display = txt ? 'block' : 'none';
+}
+function abrirModalAgenda(id, data) {
+  if (!dbAuth.currentUser) { alert('Entre com o login Google para usar a agenda.'); return; }
+  const c = id ? agItens[id] : null;
+  if (id && !c) return;
+  agEditId = id || null;
+  const set = (campo, v) => document.getElementById('ag-' + campo).value = v;
+  document.getElementById('ag-m-titulo').textContent = c ? 'Editar compromisso' : 'Novo compromisso';
+  document.getElementById('ag-btn-excluir').style.display = c ? '' : 'none';
+  document.getElementById('ag-clientes').innerHTML = [...new Set(getAssessoriasVisiveis().map(a => a.nome).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR')).map(n => `<option value="${esc(n)}"></option>`).join('');
+  set('assunto', c?.titulo || ''); set('cliente', c?.cliente || ''); set('tel', c?.tel || '');
+  set('data', c?.data || data || dataLocalHoje()); set('hora', c?.hora || ''); set('dur', String(c?.duracao || 60));
+  set('local', c?.local || ''); set('nota', c?.nota || '');
+  avisoAg('');
+  document.getElementById('modal-agenda').classList.add('open');
+  if (!c) document.getElementById('ag-assunto').focus();
+}
+function fecharModalAgenda() { document.getElementById('modal-agenda').classList.remove('open'); agEditId = null; }
+
+async function salvarAgenda() {
+  const val = campo => document.getElementById('ag-' + campo).value.trim();
+  const dados = { titulo: val('assunto'), cliente: val('cliente'), tel: val('tel'), data: val('data'), hora: val('hora'),
+    duracao: parseInt(val('dur')) || 60, local: val('local'), nota: val('nota') };
+  if (!dados.titulo) { avisoAg('Escreva o assunto.'); document.getElementById('ag-assunto').focus(); return; }
+  if (!dados.data || !dados.hora) { avisoAg('Escolha a data e o horário.'); return; }
+  const conflito = agConflito(dados, agEditId);
+  if (conflito && !confirm(`Você já tem ${conflito} nesse horário. Salvar mesmo assim?`)) return;
+  const id = agEditId || novoIdPlano(), novo = !agEditId;
+  if (novo) Object.assign(dados, { criadoEm: Date.now(), criadoPor: quemSou() });
+  const btn = document.getElementById('ag-btn-salvar');
+  btn.disabled = true;
+  try { await gravarAgenda(id, dados, novo ? 'PUT' : 'PATCH'); }
+  catch(e) { avisoAg('Não consegui salvar. Confira a internet e o login.'); return; }
+  finally { btn.disabled = false; }
+  agItens[id] = { ...(agItens[id] || {}), ...dados };
+  if (agVer === 'calendario') { agMes = dados.data.slice(0, 7); agDia = dados.data; }
+  fecharModalAgenda();
+  renderAgenda();
+}
+async function marcarAgenda(id) {
+  const c = agItens[id]; if (!c) return;
+  const mud = c.feito ? { feito: null, feitoEm: null } : { feito: true, feitoEm: Date.now() };
+  try { await gravarAgenda(id, mud, 'PATCH'); }
+  catch(e) { alert('Não consegui salvar a alteração. Tente de novo.'); return; }
+  agItens[id] = { ...agItens[id], ...mud };
+  renderAgenda();
+}
+async function excluirAgenda() {
+  if (!agEditId || !confirm('Excluir este compromisso?')) return;
+  const id = agEditId;
+  try { await gravarAgenda(id, null, 'DELETE'); }
+  catch(e) { avisoAg('Não consegui excluir. Tente de novo.'); return; }
+  delete agItens[id];
+  fecharModalAgenda();
+  renderAgenda();
+}
+
+function agAcoesContato(c) {
+  const wa = agWa(c.tel), link = agLink(c.local);
+  return (link ? `<a href="${esc(link)}" target="_blank" rel="noopener">Abrir link</a>` : '')
+    + (wa ? `<a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : '');
+}
+function agItemHtml(c) {
+  const I = esc(c.id), rot = c.feito ? 'Desmarcar' : 'Marcar como feito';
+  const sub = [c.cliente, agLink(c.local) ? '' : c.local].filter(Boolean).map(esc).join(' · ');
+  return `<div class="ag-item${c.feito ? ' feito' : ''}">
+    <div class="ag-hora">${esc(c.hora)}<small>${agDurTxt(Number(c.duracao) || 60)}</small></div>
+    <div class="ag-corpo">
+      <div class="ag-tit">${esc(c.titulo)}</div>
+      ${sub ? `<div class="ag-sub">${sub}</div>` : ''}
+      ${c.nota ? `<div class="ag-sub">${esc(c.nota)}</div>` : ''}
+      <div class="pn-acoes">${agAcoesContato(c)}<button onclick="abrirModalAgenda('${I}')">✎ Editar</button></div>
+    </div>
+    <button class="tf-check" onclick="marcarAgenda('${I}')" aria-label="${rot}" title="${rot}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+  </div>`;
+}
+function agPorDia(lista) {
+  const hoje = dataLocalHoje();
+  return [...new Set(lista.map(c => c.data))].map(d =>
+    `<div class="ag-dia${d === hoje ? ' hoje' : ''}">${agNomeDia(d)}</div>${lista.filter(c => c.data === d).map(agItemHtml).join('')}`).join('');
+}
+function agCalendarioHtml(todos) {
+  const [ano, mes] = agMes.split('-').map(Number), hoje = dataLocalHoje();
+  const nome = new Date(ano, mes - 1, 1).toLocaleDateString('pt-BR', { month:'long', year:'numeric' });
+  let cells = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(d => `<div class="cal-dow">${d}</div>`).join('')
+    + '<div class="cal-day empty"></div>'.repeat(new Date(ano, mes - 1, 1).getDay());
+  for (let d = 1; d <= new Date(ano, mes, 0).getDate(); d++) {
+    const ds = `${agMes}-${String(d).padStart(2,'0')}`, l = todos.filter(c => c.data === ds);
+    const cls = (l.length ? ' ag-tem' : ds < hoje ? ' passado' : ' livre') + (ds === hoje ? ' ag-hoje' : '') + (ds === agDia ? ' ag-sel' : '');
+    cells += `<div class="cal-day${cls}"${l.length || ds >= hoje ? ` onclick="agClicarDia('${ds}')"` : ''}><span class="cal-day-num">${d}</span>`
+      + (l.length === 1 ? `<span class="cal-slot-hora">${esc(l[0].hora)}</span><span class="cal-slot-nome">${esc(l[0].cliente || l[0].titulo)}</span>`
+        : l.length ? `<span class="cal-slot-hora">${l.length} comp.</span>` : '') + '</div>';
+  }
+  const doDia = todos.filter(c => c.data === agDia);
+  return `<div style="max-width:800px;margin:0 auto;">
+    <div class="cal-nav-row">
+      <button class="cal-nav-btn" onclick="agMudarMes(-1)" aria-label="Mês anterior">‹</button>
+      <span class="cal-month-title">${nome.charAt(0).toUpperCase() + nome.slice(1)}</span>
+      <button class="cal-nav-btn" onclick="agMudarMes(1)" aria-label="Próximo mês">›</button>
+    </div>
+    <div class="cal-grid">${cells}</div>
+    ${doDia.length ? `<div style="margin-top:22px">${agPorDia(doDia)}<button class="btn btn-ghost btn-sm" onclick="abrirModalAgenda(null,'${agDia}')">+ Adicionar neste dia</button></div>`
+      : '<div class="cal-legend">Clique num dia para marcar um compromisso ou ver os que já existem.</div>'}
+  </div>`;
+}
+
+function renderAgenda() {
+  const el = document.getElementById('ag-content');
+  if (!el) return;
+  const todos = agLista(), hoje = dataLocalHoje(), d = new Date();
+  const agora = d.getHours() * 60 + d.getMinutes();
+  const abertos = todos.filter(c => !c.feito && c.data >= hoje);
+  const set = (id, t) => document.getElementById(id).textContent = t;
+  const nHoje = abertos.filter(c => c.data === hoje).length;
+  set('ag-k-hoje', nHoje);
+  set('ag-k-sem', abertos.filter(c => c.data <= somaDias(hoje, 6)).length);
+  set('ag-k-mes', todos.filter(c => c.data.startsWith(mesKeyAtual())).length);
+  const nb = document.getElementById('nb-agenda');
+  nb.textContent = nHoje; nb.style.display = nHoje ? '' : 'none';
+
+  // Próximo (o que está acontecendo agora ainda conta)
+  const px = abertos.find(c => c.data > hoje || agMin(c.hora) + (c.duracao || 60) > agora);
+  document.getElementById('ag-prox').innerHTML = '<div class="g-eyebrow">Próximo compromisso</div>' + (px
+    ? `<div class="mt-prox-nome">${esc(px.titulo)}</div><div class="mt-prox-quando">${agNomeDia(px.data)} às ${esc(px.hora)}${px.cliente ? ' · ' + esc(px.cliente) : ''}</div>`
+      + `<div class="ag-item" style="border:none;padding:0;margin:0"><div class="pn-acoes" style="margin:0">${agAcoesContato(px)}</div></div>`
+    : `<div class="mt-prox-nome">${agCarregada ? 'Nenhum marcado' : '—'}</div>`);
+
+  const vazio = (txt, botao) => `<div class="empty-state"><p>${txt}</p>${botao ? '<button class="btn btn-amber" style="margin-top:14px" onclick="abrirModalAgenda()">+ Novo compromisso</button>' : ''}</div>`;
+  if (!agCarregada) {
+    el.innerHTML = vazio(!dbAuth.currentUser ? 'Entre com o login Google para ver a agenda.'
+      : agErro ? 'Não consegui carregar a agenda. Confira a internet e abra a aba de novo.' : 'Carregando agenda...');
+  } else if (agVer === 'calendario') {
+    el.innerHTML = agCalendarioHtml(todos);
+  } else if (agVer === 'anteriores') {
+    const ant = todos.filter(c => c.feito || c.data < hoje).reverse();
+    el.innerHTML = ant.length ? agPorDia(agVerTodos ? ant : ant.slice(0, 20))
+      + (ant.length > 20 && !agVerTodos ? `<button class="pn-mais" onclick="agVerTodos=true;renderAgenda()">Ver todos (${ant.length})</button>` : '')
+      : vazio('Nenhum compromisso anterior.');
+  } else {
+    el.innerHTML = abertos.length ? agPorDia(abertos) : vazio('Nenhum compromisso marcado.', true);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
 // SAAS GESTÃO — Firestore do shopee-relatorio (licenças via webhook MP)
 // ══════════════════════════════════════════════════════════════
 const SAAS_ADMIN = 'brunoferrack@gmail.com';
@@ -4258,6 +4556,7 @@ dbAuth.onAuthStateChanged(user => {
   carregarAssessorias();
   carregarFinanceiroManual();
   carregarPlano();
+  carregarAgenda();
   if (!assessTimer) assessTimer = setInterval(carregarAssessorias, 15000);
 });
 
