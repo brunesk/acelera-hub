@@ -1,15 +1,15 @@
 {
-  "gerado_em": "26/12/2026 às 11:38 (BRT)",
+  "gerado_em": "26/12/2026 às 16:12 (BRT)",
   "periodo": "01/12 – 26/12/2026",
   "mes_key": "2026-12",
   "kpis": {
-    "vendas": 55,
-    "bruto": 3767.21,
-    "liq": 3266.49,
-    "gasto_meta": 2018.93,
-    "lucro": 1247.56,
+    "vendas": 56,
+    "bruto": 3806.21,
+    "liq": 3299.14,
+    "gasto_meta": 2034.52,
+    "lucro": 1264.62,
     "roas": 1.62,
-    "ticket": 68.49
+    "ticket": 67.97
   },
   "dias": [
     {
@@ -306,24 +306,24 @@
       "vendas": 1,
       "bruto": 41.76,
       "liq": 35.41,
-      "gasto_meta": 101.4,
+      "gasto_meta": 101.41,
       "gasto_por_conta": {
-        "Robotics Guide": 101.4
+        "Robotics Guide": 101.41
       },
-      "lucro": -65.99,
+      "lucro": -66.0,
       "roas": 0.35
     },
     {
       "dia": "26/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 31.23,
+      "vendas": 1,
+      "bruto": 39.0,
+      "liq": 32.65,
+      "gasto_meta": 46.81,
       "gasto_por_conta": {
-        "Robotics Guide": 31.23
+        "Robotics Guide": 46.81
       },
-      "lucro": -31.23,
-      "roas": 0.0
+      "lucro": -14.16,
+      "roas": 0.7
     }
   ],
   "semanas": [
@@ -363,12 +363,12 @@
     {
       "semana": "Semana 4",
       "periodo": "22/12 – 26/12",
-      "vendas": 8,
-      "bruto": 522.23,
-      "liq": 452.62,
-      "gasto_meta": 364.93,
-      "lucro": 87.69,
-      "roas": 1.24,
+      "vendas": 9,
+      "bruto": 561.23,
+      "liq": 485.27,
+      "gasto_meta": 380.52,
+      "lucro": 104.75,
+      "roas": 1.28,
       "atual": true
     }
   ],
