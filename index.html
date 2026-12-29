@@ -858,9 +858,21 @@ body {
   .btn-sm { padding:8px 12px; }
   .chart-wrap { padding:12px 10px 8px; }
 }
+
+/* Trava: sem o login do dono, só a tela de entrada aparece */
+body.travado > *:not(#db-login) { display: none !important; }
+body:not(.travado) > #db-login { display: none; }
+#db-login { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); }
+.trava-card { width: 100%; max-width: 360px; padding: 32px 28px; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); color: var(--text); }
+.trava-card img { display: block; margin: 0 auto 14px; }
+.trava-card h1 { font-size: 20px; font-weight: 700; margin: 0 0 6px; }
+.trava-card p { font-size: 14px; color: var(--muted); margin: 0 0 20px; }
+.trava-card .btn { width: 100%; justify-content: center; }
+#trava-erro { margin: 16px 0 0; color: var(--red); }
+#trava-erro:empty { display: none; }
 </style>
 </head>
-<body>
+<body class="travado">
 
 <!-- ══ SIDEBAR ══════════════════════════════════════════════ -->
 <aside class="sidebar">
@@ -926,6 +938,7 @@ body {
     <div class="footer-status">
       <div class="status-dot"></div>
       <span id="topbar-date"></span>
+      <button class="btn btn-ghost" onclick="sairDoHub()">Sair</button>
     </div>
   </div>
 </aside>
@@ -1833,10 +1846,14 @@ body {
   </div>
 </div>
 
-<div id="db-login" style="display:none;position:fixed;right:20px;bottom:20px;z-index:900;max-width:300px;padding:16px;background:var(--surface);border:1px solid #f5c9b3;border-radius:14px;color:var(--text);box-shadow:var(--shadow-lg)">
-  <div style="font-weight:600;margin-bottom:6px">Entre para ver Assessorias e Financeiro</div>
-  <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Esses dados agora são protegidos por login.</div>
-  <button class="btn btn-amber" onclick="dbLogin()">Entrar com Google</button>
+<div id="db-login">
+  <div class="trava-card">
+    <img src="logo.png" alt="" width="64" height="64">
+    <h1>Acelera Hub</h1>
+    <p id="trava-msg">Verificando seu login...</p>
+    <button class="btn btn-amber" id="trava-btn" style="display:none" onclick="dbLogin()">Entrar com Google</button>
+    <p id="trava-erro" role="alert"></p>
+  </div>
 </div>
 
 <!-- Firebase (Firestore do SaaS shopee-relatorio — licenças/assinantes) -->
@@ -1867,9 +1884,17 @@ window.fetch = async (url, opts) => {
   }
   return _fetch(url, opts);
 };
+const HUB_DONO = 'brunoferrack@gmail.com';   // única conta que abre o hub
+const ehDono = user => !!user && user.emailVerified && (user.email || '').toLowerCase() === HUB_DONO;
+const travaErro = txt => { document.getElementById('trava-erro').textContent = txt; };
+
 async function dbLogin() {
+  travaErro('');
   try {
-    const r = await dbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    const provedor = new firebase.auth.GoogleAuthProvider();
+    provedor.setCustomParameters({ prompt: 'select_account' });
+    const r = await dbAuth.signInWithPopup(provedor);
+    if (!ehDono(r.user)) return;   // aoMudarLogin já recusa e desconecta
     // Aproveita o mesmo login Google para entrar no SaaS (outro projeto), sem segundo clique
     const cred = r && r.credential;
     if (cred && !firebase.auth().currentUser) {
@@ -1877,8 +1902,12 @@ async function dbLogin() {
         .catch(err => console.warn('SaaS: login automático não deu, use o botão Carregar SaaS', err.code));
     }
   } catch(e) {
-    if (e.code !== 'auth/popup-closed-by-user') alert('Erro no login: ' + e.message);
+    if (e.code !== 'auth/popup-closed-by-user') travaErro('Erro no login: ' + e.message);
   }
+}
+async function sairDoHub() {
+  await Promise.allSettled([dbAuth.signOut(), firebase.auth().signOut()]);
+  location.reload();
 }
 
 let todosSlots = {};
@@ -4545,20 +4574,34 @@ function renderGeralIdeias(f, a) {
 // ══════════════════════════════════════════════════════════════
 // INIT
 // ══════════════════════════════════════════════════════════════
-carregarConfig();
-carregarSlots();
-setInterval(carregarSlots, 15000);
-let assessTimer = null;
-dbAuth.onAuthStateChanged(user => {
-  document.getElementById('db-login').style.display = user ? 'none' : '';
-  if (!user) return;
+// Nada é carregado antes do login do dono.
+let hubAberto = false;
+function abrirHub() {
+  if (hubAberto) return;
+  hubAberto = true;
+  document.body.classList.remove('travado');
+  carregarConfig();
   carregarSlots();
+  carregarDashboard('latest');
   carregarAssessorias();
   carregarFinanceiroManual();
   carregarPlano();
   carregarAgenda();
-  if (!assessTimer) assessTimer = setInterval(carregarAssessorias, 15000);
-});
+  setInterval(carregarSlots, 15000);
+  setInterval(carregarAssessorias, 15000);
+}
+function aoMudarLogin(user) {
+  if (ehDono(user)) { abrirHub(); return; }
+  // Saiu ou perdeu o login com o hub aberto: recarrega pra tirar os dados da tela
+  if (hubAberto) { location.reload(); return; }
+  document.getElementById('trava-msg').textContent = 'Acesso restrito. Entre com a conta Google autorizada.';
+  document.getElementById('trava-btn').style.display = '';
+  if (user) {
+    travaErro('A conta ' + (user.email || '') + ' não tem acesso ao hub.');
+    dbAuth.signOut();
+  }
+}
+dbAuth.onAuthStateChanged(aoMudarLogin);
 
 // ══════════════════════════════════════════════════════════════
 // DASHBOARD CURSOS — lê data/latest.json (gerado pelo GitHub Actions)
@@ -4927,7 +4970,6 @@ function toggleDiaDia() {
   label.textContent = open ? '▲ recolher' : '▼ expandir';
 }
 
-carregarDashboard('latest');
 </script>
 </body>
 </html>
