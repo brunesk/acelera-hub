@@ -1,13 +1,13 @@
 {
-  "gerado_em": "01/01/2027 às 00:24 (BRT)",
+  "gerado_em": "01/01/2027 às 08:58 (BRT)",
   "periodo": "01/01 – 01/01/2027",
   "mes_key": "2027-01",
   "kpis": {
     "vendas": 0,
     "bruto": 0.0,
     "liq": 0.0,
-    "gasto_meta": 0.44,
-    "lucro": -0.44,
+    "gasto_meta": 13.23,
+    "lucro": -13.23,
     "roas": 0.0,
     "ticket": 0
   },
@@ -17,11 +17,11 @@
       "vendas": 0,
       "bruto": 0.0,
       "liq": 0.0,
-      "gasto_meta": 0.44,
+      "gasto_meta": 13.23,
       "gasto_por_conta": {
-        "Robotics Guide": 0.44
+        "Robotics Guide": 13.23
       },
-      "lucro": -0.44,
+      "lucro": -13.23,
       "roas": 0.0
     }
   ],
@@ -32,8 +32,8 @@
       "vendas": 0,
       "bruto": 0.0,
       "liq": 0.0,
-      "gasto_meta": 0.44,
-      "lucro": -0.44,
+      "gasto_meta": 13.23,
+      "lucro": -13.23,
       "roas": 0.0,
       "atual": true
     }
@@ -46,8 +46,8 @@
       "vendas": 67,
       "bruto": 4455.21,
       "liq": 3856.51,
-      "gasto_meta": 2453.06,
-      "lucro": 1403.45,
+      "gasto_meta": 2453.13,
+      "lucro": 1403.38,
       "roas": 1.57
     },
     {
