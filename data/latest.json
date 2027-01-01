@@ -1,450 +1,55 @@
 {
-  "gerado_em": "31/12/2026 às 19:25 (BRT)",
-  "periodo": "01/12 – 31/12/2026",
-  "mes_key": "2026-12",
+  "gerado_em": "01/01/2027 às 00:24 (BRT)",
+  "periodo": "01/01 – 01/01/2027",
+  "mes_key": "2027-01",
   "kpis": {
-    "vendas": 67,
-    "bruto": 4455.21,
-    "liq": 3856.51,
-    "gasto_meta": 2440.38,
-    "lucro": 1416.13,
-    "roas": 1.58,
-    "ticket": 66.5
+    "vendas": 0,
+    "bruto": 0.0,
+    "liq": 0.0,
+    "gasto_meta": 0.44,
+    "lucro": -0.44,
+    "roas": 0.0,
+    "ticket": 0
   },
   "dias": [
     {
-      "dia": "01/12",
-      "vendas": 3,
-      "bruto": 197.0,
-      "liq": 170.03,
-      "gasto_meta": 89.03,
-      "gasto_por_conta": {
-        "Robotics Guide": 89.03
-      },
-      "lucro": 81.0,
-      "roas": 1.91
-    },
-    {
-      "dia": "02/12",
-      "vendas": 3,
-      "bruto": 147.0,
-      "liq": 124.98,
-      "gasto_meta": 73.46,
-      "gasto_por_conta": {
-        "Robotics Guide": 73.46
-      },
-      "lucro": 51.52,
-      "roas": 1.7
-    },
-    {
-      "dia": "03/12",
-      "vendas": 4,
-      "bruto": 316.0,
-      "liq": 274.76,
-      "gasto_meta": 68.48,
-      "gasto_por_conta": {
-        "Ferrack Store": 0.0,
-        "Robotics Guide": 68.48
-      },
-      "lucro": 206.28,
-      "roas": 4.01
-    },
-    {
-      "dia": "04/12",
-      "vendas": 1,
-      "bruto": 39.0,
-      "liq": 32.65,
-      "gasto_meta": 72.51,
-      "gasto_por_conta": {
-        "Robotics Guide": 72.51
-      },
-      "lucro": -39.86,
-      "roas": 0.45
-    },
-    {
-      "dia": "05/12",
+      "dia": "01/01",
       "vendas": 0,
       "bruto": 0.0,
       "liq": 0.0,
-      "gasto_meta": 76.8,
+      "gasto_meta": 0.44,
       "gasto_por_conta": {
-        "Robotics Guide": 76.8
+        "Robotics Guide": 0.44
       },
-      "lucro": -76.8,
-      "roas": 0.0
-    },
-    {
-      "dia": "06/12",
-      "vendas": 2,
-      "bruto": 118.0,
-      "liq": 101.34,
-      "gasto_meta": 98.21,
-      "gasto_por_conta": {
-        "Robotics Guide": 98.21
-      },
-      "lucro": 3.13,
-      "roas": 1.03
-    },
-    {
-      "dia": "07/12",
-      "vendas": 4,
-      "bruto": 316.0,
-      "liq": 274.76,
-      "gasto_meta": 80.22,
-      "gasto_por_conta": {
-        "Robotics Guide": 80.22
-      },
-      "lucro": 194.54,
-      "roas": 3.43
-    },
-    {
-      "dia": "08/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 75.17,
-      "gasto_por_conta": {
-        "Robotics Guide": 75.17
-      },
-      "lucro": -75.17,
-      "roas": 0.0
-    },
-    {
-      "dia": "09/12",
-      "vendas": 6,
-      "bruto": 474.0,
-      "liq": 412.14,
-      "gasto_meta": 76.4,
-      "gasto_por_conta": {
-        "Robotics Guide": 76.4
-      },
-      "lucro": 335.74,
-      "roas": 5.39
-    },
-    {
-      "dia": "10/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 76.57,
-      "gasto_por_conta": {
-        "Robotics Guide": 76.57
-      },
-      "lucro": -76.57,
-      "roas": 0.0
-    },
-    {
-      "dia": "11/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 75.88,
-      "gasto_por_conta": {
-        "Robotics Guide": 75.88
-      },
-      "lucro": -75.88,
-      "roas": 0.0
-    },
-    {
-      "dia": "12/12",
-      "vendas": 3,
-      "bruto": 197.0,
-      "liq": 170.03,
-      "gasto_meta": 74.96,
-      "gasto_por_conta": {
-        "Robotics Guide": 74.96
-      },
-      "lucro": 95.07,
-      "roas": 2.27
-    },
-    {
-      "dia": "13/12",
-      "vendas": 3,
-      "bruto": 242.57,
-      "liq": 211.64,
-      "gasto_meta": 92.85,
-      "gasto_por_conta": {
-        "Robotics Guide": 92.85
-      },
-      "lucro": 118.79,
-      "roas": 2.28
-    },
-    {
-      "dia": "14/12",
-      "vendas": 4,
-      "bruto": 250.47,
-      "liq": 218.14,
-      "gasto_meta": 76.95,
-      "gasto_por_conta": {
-        "Robotics Guide": 76.95
-      },
-      "lucro": 141.19,
-      "roas": 2.83
-    },
-    {
-      "dia": "15/12",
-      "vendas": 4,
-      "bruto": 300.47,
-      "liq": 263.19,
-      "gasto_meta": 91.44,
-      "gasto_por_conta": {
-        "Robotics Guide": 91.44
-      },
-      "lucro": 171.75,
-      "roas": 2.88
-    },
-    {
-      "dia": "16/12",
-      "vendas": 3,
-      "bruto": 237.0,
-      "liq": 206.07,
-      "gasto_meta": 89.88,
-      "gasto_por_conta": {
-        "Robotics Guide": 89.88
-      },
-      "lucro": 116.19,
-      "roas": 2.29
-    },
-    {
-      "dia": "17/12",
-      "vendas": 2,
-      "bruto": 78.0,
-      "liq": 65.3,
-      "gasto_meta": 69.04,
-      "gasto_por_conta": {
-        "Robotics Guide": 69.04
-      },
-      "lucro": -3.74,
-      "roas": 0.95
-    },
-    {
-      "dia": "18/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 74.87,
-      "gasto_por_conta": {
-        "Robotics Guide": 74.87
-      },
-      "lucro": -74.87,
-      "roas": 0.0
-    },
-    {
-      "dia": "19/12",
-      "vendas": 1,
-      "bruto": 96.47,
-      "liq": 86.16,
-      "gasto_meta": 63.24,
-      "gasto_por_conta": {
-        "Robotics Guide": 63.24
-      },
-      "lucro": 22.92,
-      "roas": 1.36
-    },
-    {
-      "dia": "20/12",
-      "vendas": 3,
-      "bruto": 197.0,
-      "liq": 170.03,
-      "gasto_meta": 88.01,
-      "gasto_por_conta": {
-        "Robotics Guide": 88.01
-      },
-      "lucro": 82.02,
-      "roas": 1.93
-    },
-    {
-      "dia": "21/12",
-      "vendas": 1,
-      "bruto": 39.0,
-      "liq": 32.65,
-      "gasto_meta": 70.03,
-      "gasto_por_conta": {
-        "Robotics Guide": 70.03
-      },
-      "lucro": -37.38,
-      "roas": 0.47
-    },
-    {
-      "dia": "22/12",
-      "vendas": 4,
-      "bruto": 243.47,
-      "liq": 211.14,
-      "gasto_meta": 84.58,
-      "gasto_por_conta": {
-        "Robotics Guide": 84.58
-      },
-      "lucro": 126.56,
-      "roas": 2.5
-    },
-    {
-      "dia": "23/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 76.63,
-      "gasto_por_conta": {
-        "Robotics Guide": 76.63
-      },
-      "lucro": -76.63,
-      "roas": 0.0
-    },
-    {
-      "dia": "24/12",
-      "vendas": 3,
-      "bruto": 237.0,
-      "liq": 206.07,
-      "gasto_meta": 71.09,
-      "gasto_por_conta": {
-        "Robotics Guide": 71.09
-      },
-      "lucro": 134.98,
-      "roas": 2.9
-    },
-    {
-      "dia": "25/12",
-      "vendas": 1,
-      "bruto": 41.76,
-      "liq": 35.41,
-      "gasto_meta": 101.41,
-      "gasto_por_conta": {
-        "Robotics Guide": 101.41
-      },
-      "lucro": -66.0,
-      "roas": 0.35
-    },
-    {
-      "dia": "26/12",
-      "vendas": 1,
-      "bruto": 39.0,
-      "liq": 32.65,
-      "gasto_meta": 67.07,
-      "gasto_por_conta": {
-        "Robotics Guide": 67.07
-      },
-      "lucro": -34.42,
-      "roas": 0.49
-    },
-    {
-      "dia": "27/12",
-      "vendas": 5,
-      "bruto": 305.0,
-      "liq": 262.36,
-      "gasto_meta": 99.3,
-      "gasto_por_conta": {
-        "Robotics Guide": 99.3
-      },
-      "lucro": 163.06,
-      "roas": 2.64
-    },
-    {
-      "dia": "28/12",
-      "vendas": 2,
-      "bruto": 118.0,
-      "liq": 101.34,
-      "gasto_meta": 79.48,
-      "gasto_por_conta": {
-        "Robotics Guide": 79.48
-      },
-      "lucro": 21.86,
-      "roas": 1.28
-    },
-    {
-      "dia": "29/12",
-      "vendas": 3,
-      "bruto": 147.0,
-      "liq": 124.98,
-      "gasto_meta": 77.19,
-      "gasto_por_conta": {
-        "Robotics Guide": 77.19
-      },
-      "lucro": 47.79,
-      "roas": 1.62
-    },
-    {
-      "dia": "30/12",
-      "vendas": 1,
-      "bruto": 79.0,
-      "liq": 68.69,
-      "gasto_meta": 79.42,
-      "gasto_por_conta": {
-        "Robotics Guide": 79.42
-      },
-      "lucro": -10.73,
-      "roas": 0.86
-    },
-    {
-      "dia": "31/12",
-      "vendas": 0,
-      "bruto": 0.0,
-      "liq": 0.0,
-      "gasto_meta": 50.21,
-      "gasto_por_conta": {
-        "Robotics Guide": 50.21
-      },
-      "lucro": -50.21,
+      "lucro": -0.44,
       "roas": 0.0
     }
   ],
   "semanas": [
     {
       "semana": "Semana 1",
-      "periodo": "01/12 – 07/12",
-      "vendas": 17,
-      "bruto": 1133.0,
-      "liq": 978.52,
-      "gasto_meta": 558.71,
-      "lucro": 419.81,
-      "roas": 1.75,
-      "atual": false
-    },
-    {
-      "semana": "Semana 2",
-      "periodo": "08/12 – 14/12",
-      "vendas": 16,
-      "bruto": 1164.04,
-      "liq": 1011.95,
-      "gasto_meta": 548.78,
-      "lucro": 463.17,
-      "roas": 1.84,
-      "atual": false
-    },
-    {
-      "semana": "Semana 3",
-      "periodo": "15/12 – 21/12",
-      "vendas": 14,
-      "bruto": 947.94,
-      "liq": 823.4,
-      "gasto_meta": 546.51,
-      "lucro": 276.89,
-      "roas": 1.51,
-      "atual": false
-    },
-    {
-      "semana": "Semana 4",
-      "periodo": "22/12 – 28/12",
-      "vendas": 16,
-      "bruto": 984.23,
-      "liq": 848.97,
-      "gasto_meta": 579.56,
-      "lucro": 269.41,
-      "roas": 1.46,
-      "atual": false
-    },
-    {
-      "semana": "Semana 5",
-      "periodo": "29/12 – 31/12",
-      "vendas": 4,
-      "bruto": 226.0,
-      "liq": 193.67,
-      "gasto_meta": 206.82,
-      "lucro": -13.15,
-      "roas": 0.94,
+      "periodo": "01/01 – 01/01",
+      "vendas": 0,
+      "bruto": 0.0,
+      "liq": 0.0,
+      "gasto_meta": 0.44,
+      "lucro": -0.44,
+      "roas": 0.0,
       "atual": true
     }
   ],
   "criativos": [],
   "historico": [
+    {
+      "mes": "Dez/2026",
+      "mes_key": "2026-12",
+      "vendas": 67,
+      "bruto": 4455.21,
+      "liq": 3856.51,
+      "gasto_meta": 2453.06,
+      "lucro": 1403.45,
+      "roas": 1.57
+    },
     {
       "mes": "Nov/2026",
       "mes_key": "2026-11",
