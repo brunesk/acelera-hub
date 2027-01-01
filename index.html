@@ -1620,6 +1620,7 @@ body:not(.travado) > #db-login { display: none; }
     <div class="form-grid">
       <div class="field"><label>Nome do cliente</label><input type="text" id="modal-nome" placeholder="Nome completo"></div>
       <div class="field"><label>WhatsApp</label><input type="text" id="modal-tel" placeholder="(11) 99999-9999"></div>
+      <div class="field"><label for="modal-valor">Valor cobrado (R$)</label><input type="number" id="modal-valor" min="0" step="0.01"></div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="fecharModalAgendar()">Cancelar</button>
@@ -1967,6 +1968,20 @@ setInterval(updateDate, 60000);
 // ══════════════════════════════════════════════════════════════
 // MENTORIAS — Firebase
 // ══════════════════════════════════════════════════════════════
+// Preço da mentoria: vale a data da COMPRA (agendadoEm), não a da mentoria.
+// Até 31/12/2026: R$ 300. Depois: preço atual, a mesma regra da agenda
+// (api-pagamentos/lib/preco.js). Venda manual com outro valor fica em clientes/<id>.valor.
+const MENT_VIRADA = Date.UTC(2027, 0, 1, 3), MENT_PRECO_ANTIGO = 300, MENT_PRECO_NOVO = 400;
+function precoMentAtual() {
+  if (Date.now() >= MENT_VIRADA && !(configAtual.atualizadoEm >= MENT_VIRADA)) return MENT_PRECO_NOVO;
+  return parseFloat(configAtual.preco) || 0;
+}
+function valorMent(s) {
+  if (parseFloat(s.valor) >= 0) return parseFloat(s.valor);
+  return s.agendadoEm && s.agendadoEm < MENT_VIRADA ? MENT_PRECO_ANTIGO : precoMentAtual();
+}
+const somaMent = lista => lista.reduce((t, s) => t + valorMent(s), 0);
+
 async function carregarConfig() {
   try {
     const r = await fetch(`${DB}/config.json`);
@@ -2029,7 +2044,7 @@ function atualizarBadgeMent() {
   const nb = document.getElementById('nb-disp');
   if (futuroLivre.length) { nb.textContent = futuroLivre.length; nb.style.display = ''; } else nb.style.display = 'none';
 
-  const preco = parseFloat(configAtual.preco) || 0;
+  const preco = precoMentAtual();
   const mk = mesKeyAtual();
   const doMes = slots.filter(s => s.data.startsWith(mk));
   const ocupMes = doMes.filter(s => !s.disponivel);
@@ -2042,7 +2057,7 @@ function atualizarBadgeMent() {
 
   set('mt-k-mes-label', `Em ${nomeMesLongo(mk)}`);
   set('mt-k-mes', ocupMes.length);
-  set('mt-k-mes-sub', `${brl(ocupMes.length * preco)} · R$${preco.toLocaleString('pt-BR')} cada`);
+  set('mt-k-mes-sub', `${brl(somaMent(ocupMes))} · preço atual R$${preco.toLocaleString('pt-BR')}`);
   set('mt-k-ocup', doMes.length ? Math.round(ocupMes.length / doMes.length * 100) + '%' : '—');
   set('mt-k-ocup-sub', doMes.length ? `${ocupMes.length} de ${doMes.length} horários liberados` : 'nenhum horário liberado');
   set('mt-k-livres', livres14.length);
@@ -2251,7 +2266,6 @@ function nextMes() {
 
 function renderDashMent() {
   const slots = Object.values(todosSlots);
-  const preco = parseFloat(configAtual.preco) || 0;
   const fmt2  = v => v > 0 ? 'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2}) : '—';
   const [anoSel, mesSel] = mesDashboard.split('-');
   const doMes = slots.filter(s => { const [a,m] = s.data.split('-'); return a===anoSel && m===mesSel && !s.disponivel; });
@@ -2270,25 +2284,25 @@ function renderDashMent() {
       </div>
       <div class="dash-mentor-grid">
         <div class="dm-card"><div class="dm-label">Mentorias no mês</div><div class="dm-value green">${doMes.length}</div><div class="dm-sub">sessões</div></div>
-        <div class="dm-card"><div class="dm-label">Faturamento est.</div><div class="dm-value">${fmt2(doMes.length * preco)}</div><div class="dm-sub">R$${preco||'—'} × ${doMes.length}</div></div>
+        <div class="dm-card"><div class="dm-label">Faturamento est.</div><div class="dm-value">${fmt2(somaMent(doMes))}</div><div class="dm-sub">pelo valor de cada venda</div></div>
         <div class="dm-card"><div class="dm-label">Total realizadas</div><div class="dm-value blue">${real.length}</div><div class="dm-sub">desde o início</div></div>
         <div class="dm-card"><div class="dm-label">A realizar</div><div class="dm-value amber">${fut.length}</div><div class="dm-sub">próximas</div></div>
         <div class="dm-card"><div class="dm-label">Total geral</div><div class="dm-value">${agend.length}</div><div class="dm-sub">mentorias</div></div>
-        <div class="dm-card"><div class="dm-label">Fat. total est.</div><div class="dm-value green" style="font-size:${agend.length*preco>=10000?'18px':'26px'}">${fmt2(agend.length*preco)}</div></div>
+        <div class="dm-card"><div class="dm-label">Fat. total est.</div><div class="dm-value green" style="font-size:${somaMent(agend)>=10000?'18px':'26px'}">${fmt2(somaMent(agend))}</div></div>
       </div>
       ${doMes.length ? `<div style="display:flex;flex-direction:column;gap:8px;">${doMes.sort((a,b)=>a.data.localeCompare(b.data)).map(s=>`
         <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;">
           <div><div style="font-size:15px;font-weight:700;">${esc(s.clienteNome||'Cliente')}</div><div style="font-size:12.5px;color:var(--muted);margin-top:3px;font-family:var(--mono);">${diaSemanaCurto(s.data)}, ${fmt(s.data)} · ${esc(s.hora)}</div></div>
-          <div style="font-family:var(--mono);color:var(--green);font-size:15.5px;">${fmt2(preco)}</div>
+          <div style="font-family:var(--mono);color:var(--green);font-size:15.5px;">${fmt2(valorMent(s))}</div>
         </div>`).join('')}</div>` : `<div class="empty-state"><div class="icon">📭</div><p>Nenhuma mentoria neste mês.</p></div>`}
     </div>`;
-  renderChartMentMes(slots, preco);
+  renderChartMentMes(slots);
 }
 
 // Barras: mentorias ocupadas por mês (até o mês atual), tooltip com faturamento
-function renderChartMentMes(slots, preco) {
-  const porMes = {};
-  slots.filter(s => !s.disponivel).forEach(s => { const k = s.data.slice(0, 7); porMes[k] = (porMes[k] || 0) + 1; });
+function renderChartMentMes(slots) {
+  const porMes = {}, fatMes = {};
+  slots.filter(s => !s.disponivel).forEach(s => { const k = s.data.slice(0, 7); porMes[k] = (porMes[k] || 0) + 1; fatMes[k] = (fatMes[k] || 0) + valorMent(s); });
   const atual = mesKeyAtual();
   const meses = [];
   for (let mk = atual, i = 0; i < 8; i++, mk = mesAnt(mk)) meses.unshift(mk);
@@ -2309,11 +2323,11 @@ function renderChartMentMes(slots, preco) {
       + (hgt > 4 ? `<rect x="${x}" y="${y(n)+4}" width="${bw}" height="${hgt-4}" fill="var(--s-ment)" opacity="${parcial ? .45 : 1}"/>` : '');
     bars += `<text x="${x+bw/2}" y="${y(n)-7}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--muted2)" font-family="var(--mono)">${n || ''}</text>`
           + `<text x="${x+bw/2}" y="${H-8}" text-anchor="middle" font-size="10.5" fill="var(--muted)" font-family="var(--mono)">${nomeMes(mk).replace('/20','/')}${parcial ? '*' : ''}</text>`;
-    const tip = `<div class="tt-title">${nomeMes(mk)}${parcial ? ' (até agora, inclui marcadas)' : ''}</div>Mentorias: <b>${n}</b><br>Faturamento: <b>${brl(n * preco)}</b>`;
+    const tip = `<div class="tt-title">${nomeMes(mk)}${parcial ? ' (até agora, inclui marcadas)' : ''}</div>Mentorias: <b>${n}</b><br>Faturamento: <b>${brl(fatMes[mk] || 0)}</b>`;
     hits += `<rect x="${mL+gw*i}" y="${mT}" width="${gw}" height="${ph}" fill="transparent" onmousemove='tipShow(event, ${JSON.stringify(tip).replace(/'/g,"&#39;")})' onmouseleave="tipHide()"/>`;
   });
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mentorias por mês">${g}${bars}${hits}</svg>`
-    + `<div class="g-hint">* mês em andamento · faturamento estimado pelo preço atual (R$${preco.toLocaleString('pt-BR')})</div>`;
+    + `<div class="g-hint">* mês em andamento · faturamento pelo valor de cada venda</div>`;
 }
 
 // Slot management
@@ -2346,6 +2360,7 @@ function abrirModalAgendar(id, data, hora) {
   document.getElementById('modal-slot-info').textContent = `📅 ${fmt(data)} às 🕐 ${hora}`;
   document.getElementById('modal-nome').value = '';
   document.getElementById('modal-tel').value = '';
+  document.getElementById('modal-valor').value = precoMentAtual();
   document.getElementById('modal-agendar').classList.add('open');
   setTimeout(() => document.getElementById('modal-nome').focus(), 100);
 }
@@ -2354,13 +2369,15 @@ function fecharModalAgendar() { document.getElementById('modal-agendar').classLi
 async function confirmarAgendamento() {
   const nome = document.getElementById('modal-nome').value.trim();
   const tel  = document.getElementById('modal-tel').value.trim();
+  const valor = parseFloat(document.getElementById('modal-valor').value);
   if (!nome || !tel) { alert('Preencha nome e WhatsApp!'); return; }
+  if (!(valor >= 0)) { alert('Preencha o valor cobrado!'); return; }
   const btn = document.getElementById('btn-conf-agt');
   btn.disabled = true; btn.textContent = 'Confirmando...';
   await fetch(`${DB}/slots/${slotParaAgendar.id}.json`, { method:'PATCH', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({disponivel:false, agendadoEm:Date.now()}) });
   await fetch(`${DB}/clientes/${slotParaAgendar.id}.json`, { method:'PUT', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({clienteNome:nome, clienteTel:tel}) });
+    body: JSON.stringify({clienteNome:nome, clienteTel:tel, valor}) });
   fecharModalAgendar();
   btn.disabled = false; btn.textContent = 'Confirmar agendamento';
   carregarSlots();
@@ -3958,10 +3975,9 @@ function calcFinanceiro() {
   // Soma só os pagamentos registrados no mês selecionado (histórico real por mês).
   const assessVal = assess.reduce((s, a) => s + ((a.pagamentos && a.pagamentos[mesKeySel]) ? (a.pagamentos[mesKeySel].valor || 0) : 0), 0);
   const assessValTotal = assess.reduce((s, a) => s + Object.values(a.pagamentos || {}).reduce((s2, p) => s2 + (p.valor || 0), 0), 0);
-  const preco = parseFloat(configAtual.preco) || 0;
   const slots = Object.values(todosSlots);
   const [anoSelM, mesSelM] = mesKeySel ? mesKeySel.split('-') : [String(new Date().getFullYear()), String(new Date().getMonth()+1).padStart(2,'0')];
-  const mentVal = slots.filter(s => { const [a,mm] = s.data.split('-'); return a===anoSelM && mm===mesSelM && !s.disponivel; }).length * preco;
+  const mentVal = somaMent(slots.filter(s => { const [a,mm] = s.data.split('-'); return a===anoSelM && mm===mesSelM && !s.disponivel; }));
 
   // SaaS: pagamentos cujo mês do pagoEm bate com o mês selecionado (precisa do login admin na aba SaaS)
   const saasVal = Math.round(saasReceitaMes(mesKeySel));
@@ -4020,7 +4036,7 @@ function calcFinanceiro() {
   // Faturamento geral acumulado — soma de todos os meses de cursos + todo o histórico de pagamentos de assessorias + mentorias já realizadas + SaaS
   const somaCursos = meses.reduce((s, x) => s + (x.liq || 0), 0);
   const somaMeta    = meses.reduce((s, x) => s + (x.gasto_meta || 0), 0);
-  const mentoriasRealizadas = slots.filter(s => !s.disponivel).length * preco;
+  const mentoriasRealizadas = somaMent(slots.filter(s => !s.disponivel));
   const extraRecTotal  = somaLancamentos('receita');
   const extraDespTotal = somaLancamentos('despesa');
   const geralTotal = somaCursos + assessValTotal + mentoriasRealizadas + saasValTotal + extraRecTotal;
@@ -4163,14 +4179,14 @@ const diasDesde = d => d ? Math.floor((new Date().setHours(0,0,0,0) - new Date(d
 
 function numerosDoMes(mk) {
   const c = mesesFinanceiro().find(x => x.mes_key === mk);
-  const preco = parseFloat(configAtual.preco) || 0;
   const assessArr = getAssessorias();
-  const mentQtd = Object.values(todosSlots).filter(s => !s.disponivel && s.data.startsWith(mk)).length;
+  const mentMes = Object.values(todosSlots).filter(s => !s.disponivel && s.data.startsWith(mk));
+  const mentQtd = mentMes.length;
   const v = {
     mk,
     cursos: c ? (c.liq || 0) : 0,
     assess: assessArr.reduce((s, a) => s + (parseFloat(a.pagamentos?.[mk]?.valor) || 0), 0),
-    ment:   mentQtd * preco,
+    ment:   somaMent(mentMes),
     saas:   saasReceitaMes(mk),
     extra:  somaLancamentos('receita', mk),
     meta:   c ? (c.gasto_meta || 0) : 0,
@@ -4237,9 +4253,8 @@ function renderGeral() {
   const nb = document.getElementById('nb-geral');
   nb.textContent = urg; nb.style.display = urg ? '' : 'none';
 
-  const preco = parseFloat(configAtual.preco) || 0;
   document.getElementById('g-rodape').textContent =
-    `Como é calculado: cursos = receita líquida da Hotmart; assessorias = pagamentos registrados no mês; mentorias = horários ocupados × R$${preco.toLocaleString('pt-BR')} (preço atual); `
+    `Como é calculado: cursos = receita líquida da Hotmart; assessorias = pagamentos registrados no mês; mentorias = valor de cada uma pela data da compra (R$ 300 até 31/12/2026; hoje R$ ${precoMentAtual().toLocaleString('pt-BR')}); `
     + `SaaS = vendas do Mercado Pago sem teste/cancelada, menos ${String(TAXA_MP_SAAS * 100).replace('.', ',')}% de taxa; `
     + `lucro limpo = receitas − Meta Ads − custos fixos − gastos lançados.${saasLicencas.length ? '' : ' SaaS ainda não carregado (botão "Carregar SaaS" na tabela de frentes).'}`;
 }
@@ -4516,7 +4531,7 @@ function renderGeralAlertas(atual, fechado, antes, proj) {
   const em14 = new Date(hoje); em14.setDate(em14.getDate() + 14);
   const livres = Object.values(todosSlots).filter(s => s.disponivel && new Date(s.data + 'T00:00:00') >= hoje && new Date(s.data + 'T00:00:00') <= em14);
   if (livres.length) al.push({ nivel:'warning', t:`${livres.length} horário${livres.length>1?'s':''} de mentoria livre${livres.length>1?'s':''} nos próximos 14 dias`,
-    d:`Vale ${brl(livres.length * (parseFloat(configAtual.preco)||0))} se lotar. Divulgue o link da agenda nos stories.`, a:['Ver agenda','mentorias'] });
+    d:`Vale ${brl(livres.length * precoMentAtual())} se lotar. Divulgue o link da agenda nos stories.`, a:['Ver agenda','mentorias'] });
 
   if (fechado.receita) {
     const maior = FRENTES.map(fr => ({ fr, v: fechado[fr.k] })).sort((a, b) => b.v - a.v)[0];
@@ -4549,7 +4564,6 @@ function renderGeralAlertas(atual, fechado, antes, proj) {
 function renderGeralIdeias(f, a) {
   const ideias = [];
   const ticket = f.lojas ? f.assess / f.lojas : 0;
-  const preco = parseFloat(configAtual.preco) || 0;
   const falta = META_LUCRO - f.lucro;
 
   if (falta > 0 && ticket) ideias.push(['Quanto falta pra meta, em lojas',
