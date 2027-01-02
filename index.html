@@ -1927,7 +1927,7 @@ let dadosCursos   = null;   // último JSON carregado do dashboard (alimenta o F
 // ══════════════════════════════════════════════════════════════
 const pageTitles = {
   geral:        ['Visão Geral', 'Todas as frentes do negócio · progresso, alertas e ideias'],
-  dashboard:    ['Cursos', 'Meta Ads + Hotmart · atualização automática via GitHub Actions'],
+  dashboard:    ['Cursos', 'Meta Ads + Hotmart + Looma · atualização automática via GitHub Actions'],
   mentorias:    ['Mentorias', 'Horários, alunos e faturamento das mentorias'],
   assessorias:  ['Assessorias', 'Lojas em carteira · renovação, pagamentos e acompanhamento'],
   saas:         ['SaaS Gestão', 'Assinantes do Acelera Shopee Gestão Financeira · Mercado Pago'],
@@ -4164,7 +4164,7 @@ function renderFinVisual(mk) {
 // ══════════════════════════════════════════════════════════════
 const META_LUCRO = 50000;
 const FRENTES = [
-  { k:'cursos', nome:'Cursos (Hotmart)', cor:'var(--s-cursos)' },
+  { k:'cursos', nome:'Cursos', cor:'var(--s-cursos)' },
   { k:'assess', nome:'Assessorias',      cor:'var(--s-assess)' },
   { k:'ment',   nome:'Mentorias',        cor:'var(--s-ment)'   },
   { k:'saas',   nome:'SaaS Gestão',      cor:'var(--s-saas)'   },
@@ -4254,7 +4254,7 @@ function renderGeral() {
   nb.textContent = urg; nb.style.display = urg ? '' : 'none';
 
   document.getElementById('g-rodape').textContent =
-    `Como é calculado: cursos = receita líquida da Hotmart; assessorias = pagamentos registrados no mês; mentorias = valor de cada uma pela data da compra (R$ 300 até 31/12/2026; hoje R$ ${precoMentAtual().toLocaleString('pt-BR')}); `
+    `Como é calculado: cursos = receita líquida da Hotmart e da Looma; assessorias = pagamentos registrados no mês; mentorias = valor de cada uma pela data da compra (R$ 300 até 31/12/2026; hoje R$ ${precoMentAtual().toLocaleString('pt-BR')}); `
     + `SaaS = vendas do Mercado Pago sem teste/cancelada, menos ${String(TAXA_MP_SAAS * 100).replace('.', ',')}% de taxa; `
     + `lucro limpo = receitas − Meta Ads − custos fixos − gastos lançados.${saasLicencas.length ? '' : ' SaaS ainda não carregado (botão "Carregar SaaS" na tabela de frentes).'}`;
 }
@@ -4820,7 +4820,7 @@ async function carregarDashboard(mes) {
   });
 
   // Período e atualização
-  document.getElementById('dash-periodo').textContent = 'Meta Ads + Hotmart · ' + (d.periodo || '');
+  document.getElementById('dash-periodo').textContent = 'Meta Ads + Hotmart + Looma · ' + (d.periodo || '');
   document.getElementById('dash-update-txt').textContent = 'Atualizado ' + (d.gerado_em || '');
 
   // Criativos

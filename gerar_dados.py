@@ -1,8 +1,8 @@
 """
 Gera data/latest.json e data/YYYY-MM.json (um por mês, desde Jan/2025)
-com dados do Meta + Hotmart. Roda via GitHub Actions (workflow_dispatch ou cron).
+com dados do Meta + Hotmart + Looma. Roda via GitHub Actions (workflow_dispatch ou cron).
 """
-import urllib.request, urllib.parse, urllib.error, json, os, calendar, sys
+import urllib.request, urllib.parse, urllib.error, json, os, calendar, sys, time
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 
@@ -72,6 +72,52 @@ def hotmart_periodo(token, start_ms, end_ms):
         page_token = data.get('page_info', {}).get('next_page_token')
         if not page_token: break
     return items
+
+# Histórico da Hotmart guardado por dia (só totais). Enquanto a chave da Hotmart existir, é regravado
+# a cada rodada. Quando o secret HOTMART_BASIC for apagado, o painel passa a usar este arquivo.
+HOTMART_GUARDADO = 'data/hotmart-dias.json'
+
+def hotmart_por_dia():
+    basic = os.environ.get('HOTMART_BASIC', '')
+    if not basic:
+        if not os.path.exists(HOTMART_GUARDADO):
+            sys.exit(f'❌ Sem HOTMART_BASIC e sem {HOTMART_GUARDADO}: não dá para montar o histórico.')
+        print('📁 Sem chave da Hotmart: usando o histórico guardado.')
+        with open(HOTMART_GUARDADO, encoding='utf-8') as f:
+            return json.load(f)
+    print('🔑 Buscando token Hotmart...')
+    token = hotmart_token(basic)
+    # Busca desde Jan/2025 até agora para ter histórico completo
+    inicio = datetime(2025, 1, 1, tzinfo=BRT)
+    print(f'📦 Buscando vendas Hotmart ({inicio.strftime("%d/%m/%Y")} → hoje)...')
+    dias = {}
+    for item in hotmart_all(token, int(inicio.timestamp() * 1000), int(now.timestamp() * 1000)):
+        p = item['purchase']
+        if p['status'] not in ('COMPLETE', 'APPROVED'): continue
+        dk = datetime.fromtimestamp(p['approved_date'] / 1000, BRT).strftime('%Y-%m-%d')
+        price = float(p['price']['value'])
+        d = dias.setdefault(dk, {'v': 0, 'bruto': 0.0, 'liq': 0.0})
+        d['v']     += 1
+        d['bruto'] += price
+        d['liq']   += price - float(p.get('hotmart_fee', {}).get('total', 0))
+    return dias
+
+# ── Looma (curso, desde 01/2027) ───────────────────────────────
+LOOMA_URL  = 'https://shopee-relatorio.vercel.app/api/vendas-curso'  # só totais por dia
+LOOMA_TAXA = 0.045   # 4,5% por venda, conferido na 1ª venda (R$ 39,00 → R$ 37,25)
+
+def looma_por_dia():
+    for tentativa in range(3):
+        try:
+            with urllib.request.urlopen(LOOMA_URL, timeout=30) as r:
+                dias = json.loads(r.read())['dias']
+            return {dk: {'v': d['v'], 'bruto': float(d['bruto']), 'liq': float(d['bruto']) * (1 - LOOMA_TAXA)}
+                    for dk, d in dias.items()}
+        except Exception as e:
+            erro = e
+            time.sleep(5)
+    # Sem as vendas da Looma o total sairia menor que o real: melhor parar e manter os dados anteriores.
+    sys.exit(f'❌ Não consegui ler as vendas da Looma: {erro}')
 
 # ── Meta ───────────────────────────────────────────────────────
 def meta_daily_conta(token, conta, since, until):
@@ -151,7 +197,6 @@ def meta_ads(token, since, until):
 
 # ── Main ───────────────────────────────────────────────────────
 meta_token    = env('META_ACCESS_TOKEN')
-hotmart_basic = env('HOTMART_BASIC')
 
 now       = datetime.now(BRT)
 today     = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -159,38 +204,18 @@ yesterday = today - timedelta(days=1)
 curr_key  = today.strftime('%Y-%m')
 m_start   = today.replace(day=1)
 
-print('🔑 Buscando token Hotmart...')
-hm_token = hotmart_token(hotmart_basic)
+hotmart_dias = hotmart_por_dia()
+looma_dias   = looma_por_dia()
+print(f"🛒 Looma: {sum(d['v'] for d in looma_dias.values())} vendas")
 
-# Busca desde Jan/2025 até agora para ter histórico completo
-hist_start = datetime(2025, 1, 1, tzinfo=BRT)
-hist_start_ms = int(hist_start.timestamp() * 1000)
-hist_end_ms   = int(now.timestamp() * 1000)
-
-print(f'📦 Buscando vendas Hotmart ({hist_start.strftime("%d/%m/%Y")} → hoje)...')
-hm_all = hotmart_all(hm_token, hist_start_ms, hist_end_ms)
-
-# Agrupa por dia e por mês
+# Junta Hotmart + Looma por dia e por mês
 hm_dia = defaultdict(lambda: {'v': 0, 'bruto': 0.0, 'liq': 0.0})
 hm_mes = defaultdict(lambda: {'v': 0, 'bruto': 0.0, 'liq': 0.0})
-
-for item in hm_all:
-    p = item['purchase']
-    if p['status'] not in ('COMPLETE', 'APPROVED'): continue
-    ts  = p['approved_date']
-    dt  = datetime.fromtimestamp(ts / 1000, BRT)
-    mk  = dt.strftime('%Y-%m')
-    dk  = dt.strftime('%Y-%m-%d')
-    price = float(p['price']['value'])
-    fee   = float(p.get('hotmart_fee', {}).get('total', 0))
-    liq   = price - fee
-
-    hm_mes[mk]['v']     += 1
-    hm_mes[mk]['bruto'] += price
-    hm_mes[mk]['liq']   += liq
-    hm_dia[dk]['v']     += 1
-    hm_dia[dk]['bruto'] += price
-    hm_dia[dk]['liq']   += liq
+for dias in (hotmart_dias, looma_dias):
+    for dk, d in dias.items():
+        for alvo in (hm_dia[dk], hm_mes[dk[:7]]):
+            for c in ('v', 'bruto', 'liq'):
+                alvo[c] += d[c]
 
 # Meta: histórico completo em uma chamada só (paginada), incluindo hoje (parcial)
 print('📊 Buscando Meta (Jan/2025 → hoje)...')
@@ -329,6 +354,9 @@ def build_month(mk):
 
 # Grava um JSON por mês + latest
 os.makedirs('data', exist_ok=True)
+with open(HOTMART_GUARDADO, 'w', encoding='utf-8') as f:
+    json.dump({dk: {'v': d['v'], 'bruto': round(d['bruto'], 2), 'liq': round(d['liq'], 2)}
+               for dk, d in sorted(hotmart_dias.items())}, f, indent=1)
 for mk in prev_months + [curr_key]:
     with open(f'data/{mk}.json', 'w', encoding='utf-8') as f:
         json.dump(build_month(mk), f, ensure_ascii=False, indent=2)
