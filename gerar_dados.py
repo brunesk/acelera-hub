@@ -2,7 +2,7 @@
 Gera data/latest.json e data/YYYY-MM.json (um por mês, desde Jan/2025)
 com dados do Meta + Hotmart. Roda via GitHub Actions (workflow_dispatch ou cron).
 """
-import urllib.request, urllib.parse, json, os, calendar, sys
+import urllib.request, urllib.parse, urllib.error, json, os, calendar, sys
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 
@@ -41,14 +41,31 @@ def hotmart_token(basic):
     with urllib.request.urlopen(req) as r:
         return json.loads(r.read())['access_token']
 
+UM_ANO_MS = 365 * 24 * 60 * 60 * 1000
+
 def hotmart_all(token, start_ms, end_ms):
+    """Busca as vendas em pedaços de até 1 ano: a Hotmart responde erro 400 quando o
+    período pedido passa de 2 anos (foi o que parou o painel em 01/01/2027)."""
+    vendas, ini = {}, start_ms
+    while ini <= end_ms:
+        fim = min(ini + UM_ANO_MS - 1, end_ms)
+        for item in hotmart_periodo(token, ini, fim):
+            # a mesma venda nunca conta duas vezes, mesmo na divisa entre pedaços
+            vendas[item['purchase'].get('transaction') or len(vendas)] = item
+        ini = fim + 1
+    return list(vendas.values())
+
+def hotmart_periodo(token, start_ms, end_ms):
     items, page_token = [], None
     while True:
         params = {'max_results': 500, 'start_date': start_ms, 'end_date': end_ms}
         if page_token: params['page_token'] = page_token
         url = 'https://developers.hotmart.com/payments/api/v1/sales/history?' + urllib.parse.urlencode(params)
         req = urllib.request.Request(url, headers={'Authorization': f'Bearer {token}'})
-        with urllib.request.urlopen(req) as r: data = json.loads(r.read())
+        try:
+            with urllib.request.urlopen(req) as r: data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            sys.exit(f'❌ Hotmart recusou a busca ({e.code}): {e.read().decode("utf-8", "replace")[:300]}')
         batch = data.get('items', [])
         items.extend(batch)
         print(f'  HM página: {len(batch)} itens (total {len(items)})')
